@@ -192,6 +192,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       bootstrapForwardedState: secretState(request.headers.get("x-openfish-internal-bootstrap-secret")),
       vaultForwardedState: secretState(request.headers.get("x-openfish-internal-vault-key")),
       administratorInitialized: Boolean(await ctx.storage.get("auth:user")),
+      vaultDataPresent: Boolean(await ctx.storage.get("vault:encrypted")),
       checkedAt: new Date().toISOString()
     });
   }
