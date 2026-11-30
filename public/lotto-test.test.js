@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL(path, import.meta.url), "utf8");
+
+test("Lotto mobile test center is served through the authenticated Worker asset route", async () => {
+  const worker = await read("../cloudflare/worker.js");
+  assert.match(worker, /url\.pathname === "\/lotto-test"/);
+  assert.match(worker, /"\/lotto-test\.js"/);
+  assert.match(worker, /action === "clickText"/);
+});
+
+test("Lotto test center uses the same-origin authenticated cloud browser API", async () => {
+  const html = await read("./lotto-test.html");
+  const script = await read("./lotto-test.js");
+  assert.match(html, /id="openLotto"/);
+  assert.match(html, /id="runChecks"/);
+  assert.match(script, /\/api\/cloud-browser\/navigate/);
+  assert.match(script, /\/api\/cloud-browser\/view/);
+  assert.match(script, /\/api\/cloud-browser\/action/);
+  assert.match(script, /\/api\/auth\/me/);
+  assert.match(script, /korea-lotto-3vx\.pages\.dev/);
+});
+
+test("Lotto test actions require a user confirmation before clicking a page button", async () => {
+  const script = await read("./lotto-test.js");
+  assert.match(script, /confirm\("确认在 Lotto 云端网页中点击/);
+  assert.match(script, /action:"clickText"/);
+});
