@@ -119,7 +119,7 @@ test("Cloudflare auth diagnostics classify secret state without exposing secret 
   assert.ok(auth.includes('return "too_short"'));
   assert.ok(auth.includes('return "too_long"'));
   assert.ok(auth.includes('return "valid"'));
-  for (const field of ["bootstrapSecretState", "vaultKeyState", "bootstrapForwardedState", "vaultForwardedState"]) {
+  for (const field of ["bootstrapSecretState", "vaultKeyState", "bootstrapForwardedState", "vaultForwardedState", "vaultDataPresent"]) {
     assert.ok(auth.includes(field));
   }
   assert.ok(worker.includes('headers.set("x-openfish-internal-bootstrap-present"'));
