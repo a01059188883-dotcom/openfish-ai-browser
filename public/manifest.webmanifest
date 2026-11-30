@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "OpenFish AI Browser",
+  "short_name": "OpenFish",
+  "description": "OpenFish AI 浏览器工作台，可安装到 iPhone 主屏幕。",
+  "lang": "zh-CN",
+  "start_url": "/?source=homescreen",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "/openfish-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
