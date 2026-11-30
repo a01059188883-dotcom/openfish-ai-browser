@@ -239,6 +239,10 @@ async function handle(req, res) {
       } else if (action === "clickText") {
         const label = String(payload.text || "").trim().slice(0, 100);
         if (!label) throw new Error("按钮名称不能为空");
+        if (/购买|投注|支付|付款|确认|提交|删除|清空|구매|구입|결제|제출|삭제|확인/i.test(label) ||
+            !/生成|推荐|筛选|查询|搜索|打开|切换|下一组|上一组|查看|详情|历史|号码池|返回|刷新|생성|추천|조회|검색|열기|다음|이전/i.test(label)) {
+          throw new Error("安全模式已阻止此按钮。测试中心只允许生成、查询、切换和查看类操作。");
+        }
         const matches = await current.getByRole("button", { name: label, exact: true }).all();
         const visible = [];
         for (const match of matches) if (await match.isVisible().catch(() => false) && await match.isEnabled().catch(() => false)) visible.push(match);
