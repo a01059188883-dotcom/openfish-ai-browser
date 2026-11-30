@@ -112,6 +112,24 @@ test("local launcher provisions a least-privilege Relay key and starts the outbo
   assert.ok(pkg.scripts.check.includes("node --check scripts/relay-key-bootstrap.js"));
 });
 
+test("Cloudflare auth diagnostics classify secret state without exposing secret material", async () => {
+  const auth = await readFile(resolve("cloudflare/auth-vault.js"), "utf8");
+  const worker = await readFile(resolve("cloudflare/worker.js"), "utf8");
+  assert.ok(auth.includes('return "missing"'));
+  assert.ok(auth.includes('return "too_short"'));
+  assert.ok(auth.includes('return "too_long"'));
+  assert.ok(auth.includes('return "valid"'));
+  for (const field of ["bootstrapSecretState", "vaultKeyState", "bootstrapForwardedState", "vaultForwardedState"]) {
+    assert.ok(auth.includes(field));
+  }
+  assert.ok(worker.includes('headers.set("x-openfish-internal-bootstrap-present"'));
+  assert.ok(worker.includes('headers.set("x-openfish-internal-vault-present"'));
+  assert.ok(worker.includes('new Headers()'));
+  assert.ok(worker.includes('"cookie", "origin", "content-type", "cf-connecting-ip"'));
+  assert.ok(!worker.includes('request.headers.get("x-openfish-internal-bootstrap-secret")'));
+  assert.ok(!worker.includes('request.headers.get("x-openfish-internal-vault-key")'));
+});
+
 test("GitHub Actions preserves vault secrets and makes the self-hosted engine optional without copying the Relay token", async () => {
   const workflow = await readFile(resolve(".github/workflows/deploy-relay.yml"), "utf8");
   assert.ok(workflow.includes("workflow_dispatch"));
