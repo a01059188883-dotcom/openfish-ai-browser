@@ -113,6 +113,10 @@ async function snapshot(current) {
     links: Array.from(document.querySelectorAll("a[href]")).slice(0, 35)
       .map(a => ({ text: (a.innerText || a.getAttribute("aria-label") || "").trim().slice(0, 100), href: a.href }))
       .filter(a => a.text && /^https?:/.test(a.href)),
+    controls: Array.from(document.querySelectorAll("button,[role='button'],input,select,textarea"))
+      .filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; })
+      .slice(0, 80)
+      .map(el => ({ tag: el.tagName.toLowerCase(), type: el.getAttribute("type") || "", label: (el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.value || "").trim().replace(/\s+/g, " ").slice(0, 100), disabled: Boolean(el.disabled) })),
     canGoBack: history.length > 1
   }));
   const shot = await current.screenshot({ type: "jpeg", quality: 62, fullPage: false });
@@ -232,6 +236,15 @@ async function handle(req, res) {
         const x = Number(payload.x), y = Number(payload.y);
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 1280 || y > 820) throw new Error("点击坐标无效");
         await current.mouse.click(x, y); await current.waitForTimeout(700);
+      } else if (action === "clickText") {
+        const label = String(payload.text || "").trim().slice(0, 100);
+        if (!label) throw new Error("按钮名称不能为空");
+        const matches = await current.getByRole("button", { name: label, exact: true }).all();
+        const visible = [];
+        for (const match of matches) if (await match.isVisible().catch(() => false) && await match.isEnabled().catch(() => false)) visible.push(match);
+        if (visible.length !== 1) throw new Error(visible.length ? "找到多个同名按钮，请通过截图手动选择。" : "没有找到唯一且可用的同名按钮。");
+        await visible[0].click({ timeout: 8000 });
+        await current.waitForTimeout(700);
       } else if (action === "type") {
         const value = String(payload.text || "");
         if (!value || value.length > 500) throw new Error("输入内容不能为空且不能超过 500 字");
