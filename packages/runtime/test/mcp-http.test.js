@@ -117,8 +117,11 @@ test("GitHub Actions preserves vault secrets and makes the self-hosted engine op
   assert.ok(workflow.includes("workflow_dispatch"));
   assert.ok(workflow.includes("secrets.CLOUDFLARE_API_TOKEN"));
   assert.ok(workflow.includes("secrets.CLOUDFLARE_ACCOUNT_ID"));
-  assert.ok(workflow.includes("secrets.OPENFISH_BOOTSTRAP_SECRET"));
-  assert.ok(workflow.includes("secrets.OPENFISH_VAULT_KEY"));
+  assert.equal(workflow.includes("secrets.OPENFISH_BOOTSTRAP_SECRET"), false);
+  assert.equal(workflow.includes("secrets.OPENFISH_VAULT_KEY"), false);
+  assert.equal(workflow.includes("wrangler@4 secret put OPENFISH_BOOTSTRAP_SECRET"), false);
+  assert.equal(workflow.includes("wrangler@4 secret put OPENFISH_VAULT_KEY"), false);
+  assert.ok(workflow.includes("Existing Cloudflare Worker bootstrap and vault secrets will be preserved"));
   assert.equal(workflow.includes("secrets.OPENFISH_RELAY_TOKEN"), false);
   assert.ok(workflow.includes("secrets.GCP_WORKLOAD_IDENTITY_PROVIDER"));
   assert.ok(workflow.includes("secrets.GCP_SERVICE_ACCOUNT"));
