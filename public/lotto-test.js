@@ -21,14 +21,15 @@ function renderSnapshot(data){
  latest=data;
  $("pageState").textContent=data.title||"页面已打开";$("pageState").className="pill good";
  const host=$("viewport");host.replaceChildren();
- if(data.screenshot){const img=document.createElement("img");img.alt="Lotto 云端网页实时截图，点按可交互";img.src="data:image/jpeg;base64,"+data.screenshot;img.addEventListener("click",async e=>{const r=img.getBoundingClientRect();const x=Math.round((e.clientX-r.left)/r.width*1280),y=Math.round((e.clientY-r.top)/r.height*820);await act({action:"click",x,y})});host.append(img)}
+ if(data.screenshot){const img=document.createElement("img");img.alt="Lotto 云端网页实时截图";img.src="data:image/jpeg;base64,"+data.screenshot;host.append(img)}
  else{host.textContent="当前网页未返回截图"}
  $("refresh").disabled=false;$("runChecks").disabled=false;$("refreshControls").disabled=false;$("copyReport").disabled=false;
  renderControls(data.controls||[]);
 }
 function renderControls(items){
  const host=$("controls");host.replaceChildren();
- const buttons=items.filter(x=>x.tag==="button"&&x.label&&!x.disabled).slice(0,30);
+ const safeLabel=label=>/生成|推荐|筛选|查询|搜索|打开|切换|下一组|上一组|查看|详情|历史|号码池|返回|刷新|생성|추천|조회|검색|열기|다음|이전/i.test(label)&&!/购买|投注|支付|付款|确认|提交|删除|清空|구매|구입|결제|제출|삭제|확인/i.test(label);
+ const buttons=items.filter(x=>x.tag==="button"&&x.label&&!x.disabled&&safeLabel(x.label)).slice(0,30);
  if(!buttons.length){host.textContent="没有检测到可点击按钮。可使用上方网页截图点按操作。";return}
  for(const item of buttons){const b=document.createElement("button");b.textContent=item.label;b.addEventListener("click",async()=>{if(!confirm("确认在 Lotto 云端网页中点击“"+item.label+"”？"))return;await act({action:"clickText",text:item.label})});host.append(b)}
 }
