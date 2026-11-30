@@ -9,6 +9,9 @@ test("Lotto mobile test center is served through the authenticated Worker asset 
   assert.match(worker, /url\.pathname === "\/lotto-test"/);
   assert.match(worker, /"\/lotto-test\.js"/);
   assert.match(worker, /action === "clickText"/);
+  const engine = await read("../services/browser-engine/server.js");
+  assert.match(engine, /controls: Array.from/);
+  assert.match(engine, /action === "clickText"/);
 });
 
 test("Lotto test center uses the same-origin authenticated cloud browser API", async () => {
