@@ -98,6 +98,7 @@ export default {
     const sessionCheck = await relayStub(env).fetch(new Request("https://relay.internal/auth/validate", {
       method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
     }));
+    const sessionIsOwner = sessionCheck.ok && (await sessionCheck.clone().json().catch(() => ({}))).role === "owner";
     if (sessionCheck.ok) {
       const credentialResponse = await relayStub(env).fetch(new Request("https://relay.internal/auth/credentials", {
         method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
@@ -278,7 +279,10 @@ export default {
       return new Response(response.body, { status: response.status, headers });
     }
     if (url.pathname.startsWith("/api/cloud-browser/")) {
-      if (!authorized(request, env)) return json({ error: "Unauthorized. Supply the relay Bearer token." }, 401);
+      // First-party mobile UI: an authenticated owner session is sufficient.
+      // External/plugin callers still need the Relay Bearer token. Never expose
+      // the vault credential to browser JavaScript or require it in the page.
+      if (!sessionIsOwner && !authorized(request, env)) return json({ error: "登录已失效，请重新登录管理后台。" }, 401);
       const allowed = new Set(["/api/cloud-browser/status", "/api/cloud-browser/view", "/api/cloud-browser/tabs", "/api/cloud-browser/navigate", "/api/cloud-browser/action", "/api/cloud-browser/close", "/api/cloud-browser/download", "/api/cloud-browser/downloads", "/api/cloud-browser/downloads/file", "/api/cloud-browser/downloads/remove"]);
       if (!allowed.has(url.pathname)) return json({ error: "Cloud browser route not found." }, 404);
       const readOnlyRoute = ["/api/cloud-browser/status", "/api/cloud-browser/view", "/api/cloud-browser/tabs", "/api/cloud-browser/downloads"].includes(url.pathname);
