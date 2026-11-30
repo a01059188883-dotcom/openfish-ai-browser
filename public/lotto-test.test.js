@@ -26,6 +26,10 @@ test("Lotto test center uses the same-origin authenticated cloud browser API", a
   assert.match(script, /\/api\/cloud-browser\/action/);
   assert.match(script, /\/api\/auth\/me/);
   assert.match(script, /korea-lotto-3vx\.pages\.dev/);
+  const worker = await read("../cloudflare/worker.js");
+  assert.match(worker, /sessionIsOwner = sessionCheck\.ok/);
+  assert.match(worker, /!sessionIsOwner && !authorized\(request, env\)/);
+  assert.match(worker, /First-party mobile UI: an authenticated owner session is sufficient/);
 });
 
 test("Lotto test actions require a user confirmation before clicking a page button", async () => {
