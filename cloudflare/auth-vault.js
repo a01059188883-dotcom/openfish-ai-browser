@@ -171,6 +171,16 @@ export async function handleAuthVaultRoute(request, ctx, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (!path.startsWith("/auth/")) return null;
+  // Safe bootstrap diagnostics: expose configuration presence only, never secret values.
+  if (path === "/auth/bootstrap-status" && request.method === "GET") {
+    return json({
+      ok: true,
+      bootstrapSecretConfigured: validSecret(env.OPENFISH_BOOTSTRAP_SECRET),
+      vaultKeyConfigured: validSecret(env.OPENFISH_VAULT_KEY),
+      administratorInitialized: Boolean(await ctx.storage.get("auth:user")),
+      checkedAt: new Date().toISOString()
+    });
+  }
   if (["/auth/bootstrap", "/auth/login", "/auth/logout", "/auth/vault", "/auth/vault/backup", "/auth/password"].includes(path) && request.method !== "GET" &&
       (!request.headers.get("origin") || !safeOrigin(request))) return json({ error: "Same-origin request required." }, 403);
   const readJson = async (maxBytes = 8192) => {
