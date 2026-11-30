@@ -1,14 +1,14 @@
 name: Deploy OpenFish Cloudflare Worker
-# Release gate: run the complete v2.25.0 test suite before publishing frontend assets.
+# Release gate: run the complete v2.26.0 test suite before publishing frontend assets.
 
 on:
-  # Explicit versioned release marker: only the approved v2.25.0 release commit
+  # Explicit versioned release marker: only the approved v2.26.0 release commit
   # triggers this production Worker publish. Ordinary pushes never deploy.
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - ".release/openfish-v2.25.0-cloudflare"
+      - ".release/openfish-v2.26.0-cloudflare"
 
 concurrency:
   group: openfish-production-deploy
@@ -55,9 +55,14 @@ jobs:
         run: |
           set -euo pipefail
           base="https://openfish-ai-browser-relay.a01059188883.workers.dev"
-          curl --retry 5 --retry-delay 2 -fsS "$base/?v=2.25.0" -o /tmp/openfish-index.html
-          grep -Fq 'ai-workbench.js?v=2.25.0' /tmp/openfish-index.html
-          curl --retry 5 --retry-delay 2 -fsS "$base/ai-workbench.js?v=2.25.0" -o /tmp/openfish-ai-workbench.js
+          curl --retry 5 --retry-delay 2 -fsS "$base/?v=2.26.0" -o /tmp/openfish-index.html
+          grep -Fq 'ai-workbench.js?v=2.26.0' /tmp/openfish-index.html
+          curl --retry 5 --retry-delay 2 -fsS "$base/ai-workbench.js?v=2.26.0" -o /tmp/openfish-ai-workbench.js
           grep -Fq 'function validatePlan' /tmp/openfish-ai-workbench.js
           grep -Fq 'function renderWorkspaces' /tmp/openfish-ai-workbench.js
-          echo "Production frontend and AI workbench assets are reachable and match v2.25.0."
+          curl --retry 5 --retry-delay 2 -fsS "$base/manifest.webmanifest" -o /tmp/openfish-manifest.json
+          node -e 'const m=require("/tmp/openfish-manifest.json"); if(m.display!=="standalone"||!m.icons.some(i=>i.src==="/openfish-icon.svg")) process.exit(1)'
+          curl --retry 5 --retry-delay 2 -fsS "$base/sw.js" -o /tmp/openfish-sw.js
+          grep -Fq 'openfish-pwa-v2.26.0' /tmp/openfish-sw.js
+          curl --retry 5 --retry-delay 2 -fsS "$base/openfish-icon.svg" -o /tmp/openfish-icon.svg
+          echo "Production frontend and AI workbench assets are reachable and match v2.26.0."
