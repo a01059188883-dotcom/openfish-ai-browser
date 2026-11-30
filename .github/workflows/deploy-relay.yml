@@ -54,18 +54,7 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
-          if [ -n "$OPENFISH_BOOTSTRAP_SECRET" ] && [ "${#OPENFISH_BOOTSTRAP_SECRET}" -lt 32 ]; then
-            echo "OPENFISH_BOOTSTRAP_SECRET must be at least 32 characters when set"; exit 1
-          fi
-          if [ -n "$OPENFISH_VAULT_KEY" ] && [ "${#OPENFISH_VAULT_KEY}" -lt 32 ]; then
-            echo "OPENFISH_VAULT_KEY must be at least 32 characters when set"; exit 1
-          fi
-          if [ -n "$OPENFISH_VAULT_KEY" ]; then
-            echo "vault_key_configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "vault_key_configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::OPENFISH_VAULT_KEY is absent; preserving the existing Worker secret. If no Worker vault key exists, cloud login/vault features will remain unavailable."
-          fi
+          node --input-type=module -e 'import { validateCloudflareSecrets } from "./scripts/cloudflare-secret-validation.js"; validateCloudflareSecrets(process.env); console.log("Required Cloudflare bootstrap and vault secrets are present and valid.");'
           if [ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ] && [ "${#BROWSER_ENGINE_TOKEN}" -ge 32 ]; then
             echo "cloudrun_enabled=true" >> "$GITHUB_OUTPUT"
             echo "All Cloud Run deployment credentials are configured."
@@ -146,6 +135,13 @@ jobs:
           else
             echo "Vault key not set; leaving the existing Worker vault key unchanged to avoid breaking encrypted data."
           fi
+
+      - name: Verify production bootstrap and vault bindings
+        run: |
+          set -euo pipefail
+          base="https://openfish-ai-browser-relay.a01059188883.workers.dev"
+          curl --retry 5 --retry-delay 2 -fsS "$base/api/auth/bootstrap-status" -o /tmp/openfish-bootstrap-status.json
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-bootstrap-status.json","utf8")); const keys=["workerBootstrapBindingPresent","workerVaultBindingPresent","bootstrapSecretForwarded","vaultKeyForwarded","bootstrapSecretConfigured","vaultKeyConfigured"]; const failed=keys.filter(k=>s[k]!==true); if(failed.length){console.error("Production auth preflight failed: "+failed.join(", "));process.exit(1)} console.log("Production bootstrap and vault bindings are available; administratorInitialized="+Boolean(s.administratorInitialized));'
 
       - name: Connect the verified Cloud Run engine to the Worker
         if: steps.config.outputs.cloudrun_enabled == 'true' && steps.engine.outputs.url != ''
