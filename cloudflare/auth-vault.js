@@ -175,6 +175,10 @@ export async function handleAuthVaultRoute(request, ctx, env) {
   if (path === "/auth/bootstrap-status" && request.method === "GET") {
     return json({
       ok: true,
+      workerBootstrapBindingPresent: request.headers.get("x-openfish-internal-bootstrap-present") === "1",
+      workerVaultBindingPresent: request.headers.get("x-openfish-internal-vault-present") === "1",
+      bootstrapSecretForwarded: validSecret(request.headers.get("x-openfish-internal-bootstrap-secret")),
+      vaultKeyForwarded: validSecret(request.headers.get("x-openfish-internal-vault-key")),
       bootstrapSecretConfigured: validSecret(env.OPENFISH_BOOTSTRAP_SECRET),
       vaultKeyConfigured: validSecret(env.OPENFISH_VAULT_KEY),
       administratorInitialized: Boolean(await ctx.storage.get("auth:user")),
