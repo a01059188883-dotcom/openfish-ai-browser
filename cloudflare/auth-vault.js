@@ -67,6 +67,12 @@ function clientAddress(request) {
 function validSecret(value) {
   return typeof value === "string" && value.length >= 32 && value.length <= 4096;
 }
+function secretState(value) {
+  if (typeof value !== "string" || value.length === 0) return "missing";
+  if (value.length < 32) return "too_short";
+  if (value.length > 4096) return "too_long";
+  return "valid";
+}
 async function audit(ctx, action, username = "admin") {
   const key = "audit:" + Date.now() + ":" + randomToken(6);
   await ctx.storage.put(key, { at: new Date().toISOString(), action, username });
@@ -181,6 +187,10 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       vaultKeyForwarded: validSecret(request.headers.get("x-openfish-internal-vault-key")),
       bootstrapSecretConfigured: validSecret(env.OPENFISH_BOOTSTRAP_SECRET),
       vaultKeyConfigured: validSecret(env.OPENFISH_VAULT_KEY),
+      bootstrapSecretState: secretState(env.OPENFISH_BOOTSTRAP_SECRET),
+      vaultKeyState: secretState(env.OPENFISH_VAULT_KEY),
+      bootstrapForwardedState: secretState(request.headers.get("x-openfish-internal-bootstrap-secret")),
+      vaultForwardedState: secretState(request.headers.get("x-openfish-internal-vault-key")),
       administratorInitialized: Boolean(await ctx.storage.get("auth:user")),
       checkedAt: new Date().toISOString()
     });
