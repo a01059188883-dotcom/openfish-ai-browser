@@ -142,13 +142,14 @@ test("GitHub Actions preserves vault secrets and makes the self-hosted engine op
   assert.ok(workflow.includes("secrets.BROWSER_ENGINE_TOKEN"));
   assert.ok(workflow.includes("echo \"cloudrun_enabled=false\" >> \"$GITHUB_OUTPUT\""));
   assert.ok(workflow.includes("Cloudflare Browser Run remains the cloud-browser provider."));
-  assert.ok(workflow.includes("leaving the existing Worker vault key unchanged"));
+  assert.ok(workflow.includes("Existing Cloudflare Worker bootstrap and vault secrets will be preserved"));
+  assert.equal(workflow.includes("leaving the existing Worker vault key unchanged"), false);
   assert.ok(workflow.includes("wrangler@4 secret put BROWSER_ENGINE_URL"));
   assert.ok(workflow.includes("wrangler@4 secret put BROWSER_ENGINE_TOKEN"));
   assert.ok(workflow.includes("wrangler@4 deploy"));
-  assert.ok(workflow.includes("wrangler@4 secret put OPENFISH_BOOTSTRAP_SECRET"));
-  assert.ok(workflow.includes("wrangler@4 secret put OPENFISH_VAULT_KEY"));
-  assert.ok(workflow.includes('if [ -n "$OPENFISH_BOOTSTRAP_SECRET" ]'));
+  assert.equal(workflow.includes("wrangler@4 secret put OPENFISH_BOOTSTRAP_SECRET"), false);
+  assert.equal(workflow.includes("wrangler@4 secret put OPENFISH_VAULT_KEY"), false);
+  assert.equal(workflow.includes('if [ -n "$OPENFISH_BOOTSTRAP_SECRET" ]'), false);
   assert.ok(workflow.includes("npm run check"));
   assert.ok(workflow.includes("npm test"));
 });
