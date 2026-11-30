@@ -39,7 +39,7 @@ jobs:
 
       # Cloudflare Browser Run is the supported cloud-browser fallback. The
       # self-hosted Cloud Run engine is optional and must never block that path.
-      # Missing optional secrets preserve existing Worker secrets unchanged.
+      # Cloud authentication secrets are required; browser-engine secrets remain optional.
       - name: Validate deployment configuration
         id: config
         env:
