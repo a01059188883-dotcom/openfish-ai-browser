@@ -46,7 +46,8 @@ async function runChecks(){
  const button=$("runChecks");button.disabled=true;checks=[];
  try{
   const d=await view();const text=String(d.text||"");const title=String(d.title||"");
-  addCheck("网页成功加载",/^https://korea-lotto-3vx\.pages\.dev\//.test(d.url||""),"当前地址："+(d.url||"未知"));
+  let pageHost="";try{pageHost=new URL(d.url||"").hostname}catch{}
+  addCheck("网页成功加载",pageHost==="korea-lotto-3vx.pages.dev","当前地址："+(d.url||"未知"));
   addCheck("页面标题可读取",!!title,title||"未读取到标题");
   addCheck("页面有可见内容",text.trim().length>80,"读取到 "+text.trim().length+" 个可见文本字符");
   addCheck("Lotto 相关内容",/Lotto|로또|彩票|号码|开奖/i.test(title+" "+text),"检查页面文字中是否存在 Lotto 业务内容");
