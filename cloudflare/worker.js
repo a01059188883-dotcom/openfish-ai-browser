@@ -481,7 +481,7 @@ export class OpenFishRelay {
         url: location.href,
         text: (document.body?.innerText || "").slice(0, 12000),
         links: Array.from(document.querySelectorAll("a[href]")).slice(0, 35).map(a => ({ text: (a.innerText || a.getAttribute("aria-label") || "").trim().slice(0, 100), href: a.href })).filter(a => a.text && /^https?:/.test(a.href)),
-        controls: Array.from(document.querySelectorAll("button,[role='button'],input,select,textarea")).filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; }).slice(0, 80).map(el => ({ tag: el.tagName.toLowerCase(), type: el.getAttribute("type") || "", label: (el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.value || "").trim().replace(/\\s+/g, " ").slice(0, 100), disabled: Boolean(el.disabled) })),
+        controls: Array.from(document.querySelectorAll("button,[role='button'],input,select,textarea")).filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; }).slice(0, 80).map(el => ({ tag: el.tagName.toLowerCase(), type: el.getAttribute("type") || "", label: (el.innerText || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.value || "").trim().replace(/\s+/g, " ").slice(0, 100), disabled: Boolean(el.disabled) })),
         canGoBack: history.length > 1
       }));
       const shot = await page.screenshot({ type: "jpeg", quality: 62, fullPage: false });
