@@ -76,12 +76,12 @@ export default {
       }
       // Cloudflare Worker secrets are forwarded only over this internal
       // Worker-to-Durable-Object request, never copied from client headers.
-      if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") {
-        headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
-      }
-      if (typeof env.OPENFISH_VAULT_KEY === "string") {
-        headers.set("x-openfish-internal-vault-key", env.OPENFISH_VAULT_KEY);
-      }
+      const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32;
+      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32;
+      headers.set("x-openfish-internal-bootstrap-present", workerBootstrapPresent ? "1" : "0");
+      headers.set("x-openfish-internal-vault-present", workerVaultPresent ? "1" : "0");
+      if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
+      if (typeof env.OPENFISH_VAULT_KEY === "string") headers.set("x-openfish-internal-vault-key", env.OPENFISH_VAULT_KEY);
       const body = ["POST", "PUT", "PATCH"].includes(request.method) ? await request.arrayBuffer() : undefined;
       const authPath = url.pathname.replace(/^\/api/, "");
       const maxAuthBodyBytes = url.pathname === "/api/auth/vault/backup" ? 100 * 1024 : 8192;
