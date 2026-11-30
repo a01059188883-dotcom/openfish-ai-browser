@@ -76,8 +76,8 @@ export default {
       }
       // Cloudflare Worker secrets are forwarded only over this internal
       // Worker-to-Durable-Object request, never copied from client headers.
-      const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32;
-      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32;
+      const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32 && env.OPENFISH_BOOTSTRAP_SECRET.length <= 4096;
+      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32 && env.OPENFISH_VAULT_KEY.length <= 4096;
       headers.set("x-openfish-internal-bootstrap-present", workerBootstrapPresent ? "1" : "0");
       headers.set("x-openfish-internal-vault-present", workerVaultPresent ? "1" : "0");
       if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
