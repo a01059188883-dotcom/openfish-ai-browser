@@ -1,1 +1,2 @@
 OpenFish v2.26.0 release: iPhone PWA install manifest, offline app shell, private API cache exclusions, and deployment smoke checks.
+Bootstrap diagnostics endpoint added for safe Worker-to-Durable-Object secret binding verification.
