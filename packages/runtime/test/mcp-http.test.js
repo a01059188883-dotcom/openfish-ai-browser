@@ -46,7 +46,7 @@ test("browser sessions use separate contexts and unknown session IDs are rejecte
 test("release metadata includes HTTP MCP entry point", async () => {
   const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const httpMcp = await readFile(resolve("packages/mcp-server/src/http.js"), "utf8");
-  assert.equal(pkg.version, "2.25.0");
+  assert.equal(pkg.version, "2.26.0");
   assert.equal(pkg.scripts["start:mcp:http"], "node --env-file=.env packages/mcp-server/src/http.js");
   assert.ok(pkg.scripts.check.includes("node --check packages/mcp-server/src/http.js"));
   assert.ok(httpMcp.includes(`const VERSION = "${pkg.version}"`));
@@ -68,7 +68,7 @@ test("AI client registry persists client metadata and enforces per-key rate limi
   assert.ok(httpMcp.includes('clientId: String(req.headers["x-openfish-client"] || "mcp-http")'));
   assert.ok(admin.includes('api("/api/admin/clients")'));
   const pkg = JSON.parse(await readFile(resolve("package.json"), "utf8"));
-  assert.equal(pkg.version, "2.25.0");
+  assert.equal(pkg.version, "2.26.0");
   assert.ok(pkg.scripts.check.includes("packages/runtime/src/client-registry.js"));
 });
 
@@ -91,7 +91,7 @@ test("Cloudflare relay is authenticated, allowlisted, bounded, and outbound-only
   assert.ok(agent.includes('http://127.0.0.1:8787'));
   assert.ok(agent.includes('AbortSignal.timeout(40000)'));
   assert.ok(!agent.includes('new URL(message.destination'));
-  assert.equal(pkg.version, "2.25.0");
+  assert.equal(pkg.version, "2.26.0");
   assert.equal(pkg.scripts["start:relay-agent"], "node --env-file=.env packages/runtime/src/relay-agent.js");
   assert.ok(pkg.scripts.check.includes("node --check cloudflare/worker.js"));
 });
@@ -129,9 +129,9 @@ test("GitHub Actions preserves vault secrets and makes the self-hosted engine op
   assert.ok(workflow.includes("gcloud run services update-traffic openfish-browser-engine"));
   assert.ok(workflow.includes("--to-latest --remove-tags=preflight"));
   assert.ok(workflow.includes("branches: [main]"));
-  assert.ok(workflow.includes(".release/openfish-v2.25.0"));
-  const releaseMarker = await readFile(resolve(".release/openfish-v2.25.0"), "utf8");
-  assert.ok(releaseMarker.includes("one-time production release marker"));
+  assert.ok(workflow.includes(".release/openfish-v2.26.0"));
+  const releaseMarker = await readFile(resolve(".release/openfish-v2.26.0"), "utf8");
+  assert.ok(releaseMarker.includes("OpenFish v2.26.0 release"));
   assert.ok(workflow.includes("group: openfish-cloudrun-engine-deploy"));
   assert.ok(workflow.includes("cancel-in-progress: false"));
   assert.ok(workflow.indexOf('h.version!=="1.3.6"') < workflow.indexOf("gcloud run services update-traffic"));
@@ -199,6 +199,6 @@ test("AI integration center generates MCP configuration and keeps API key scopes
   assert.ok(app.includes('/api/v1/browser/status'));
   assert.ok(app.includes('Worker 地址必须使用 HTTPS'));
   assert.ok(keys.includes('const SCOPES = new Set(["browser:read", "browser:write"])'));
-  assert.ok(httpMcp.includes('const VERSION = "2.25.0"'));
+  assert.ok(httpMcp.includes('const VERSION = "2.26.0"'));
   assert.ok(httpMcp.includes('Authorization: Bearer API_KEY'));
 });
