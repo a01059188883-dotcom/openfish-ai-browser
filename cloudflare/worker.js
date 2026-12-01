@@ -543,7 +543,31 @@ export class OpenFishRelay {
       let page = connected.page;
       if (url.pathname === "/cloud/navigate") {
         const target = validateTarget(payload.url);
-        await page.goto(target, { waitUntil: "domcontentloaded", timeout: 25000 });
+        const targetOrigin = new URL(target).origin;
+        let blockedOrigin = "";
+        const navigationGuard = async route => {
+          const navigation = route.request();
+          if (navigation.isNavigationRequest() && navigation.frame() === page.mainFrame()) {
+            let nextOrigin = "";
+            try { nextOrigin = new URL(navigation.url()).origin; } catch {}
+            if (nextOrigin && nextOrigin !== targetOrigin) {
+              blockedOrigin = nextOrigin;
+              await route.abort("blockedbyclient");
+              return;
+            }
+          }
+          await route.continue();
+        };
+        await page.route("**/*", navigationGuard);
+        try {
+          await page.goto(target, { waitUntil: "domcontentloaded", timeout: 25000 });
+        } catch (error) {
+          if (blockedOrigin) throw new Error("已阻止测试网站跨站重定向到 " + blockedOrigin + "；浏览器仍停留在原测试目标。");
+          throw error;
+        } finally {
+          await page.unroute("**/*", navigationGuard).catch(() => {});
+        }
+        if (blockedOrigin) throw new Error("已阻止测试网站跨站重定向到 " + blockedOrigin + "；浏览器仍停留在原测试目标。");
       } else if (url.pathname === "/cloud/action") {
         const action = payload.action;
         if (action === "newTab") {
