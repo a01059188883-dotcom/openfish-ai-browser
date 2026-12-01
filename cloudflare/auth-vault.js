@@ -172,7 +172,8 @@ export async function handleAuthVaultRoute(request, ctx, env) {
   env = {
     ...env,
     OPENFISH_BOOTSTRAP_SECRET: request.headers.get("x-openfish-internal-bootstrap-secret") || env.OPENFISH_BOOTSTRAP_SECRET,
-    OPENFISH_VAULT_KEY: request.headers.get("x-openfish-internal-vault-key") || env.OPENFISH_VAULT_KEY
+    OPENFISH_VAULT_KEY: request.headers.get("x-openfish-internal-vault-key") || env.OPENFISH_VAULT_KEY,
+    OPENFISH_ADMIN_RECOVERY_SECRET: request.headers.get("x-openfish-internal-recovery-secret") || env.OPENFISH_ADMIN_RECOVERY_SECRET
   };
   const url = new URL(request.url);
   const path = url.pathname;
@@ -196,7 +197,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       checkedAt: new Date().toISOString()
     });
   }
-  if (["/auth/bootstrap", "/auth/login", "/auth/logout", "/auth/vault", "/auth/vault/backup", "/auth/password"].includes(path) && request.method !== "GET" &&
+  if (["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/vault", "/auth/vault/backup", "/auth/password"].includes(path) && request.method !== "GET" &&
       (!request.headers.get("origin") || !safeOrigin(request))) return json({ error: "Same-origin request required." }, 403);
   const readJson = async (maxBytes = 8192) => {
     const length = Number(request.headers.get("content-length") || 0);
