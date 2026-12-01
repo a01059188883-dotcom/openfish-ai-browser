@@ -365,4 +365,3 @@ Local REST and MCP clients connect without an API key by default. Use the printe
 
 When `OPENFISH_RELAY_URL` and `OPENFISH_RELAY_TOKEN` are set in `.env`, the same command also starts the outbound Relay Agent and automatically provisions its local scoped API key in `.openfish/relay-agent-key` (file mode 0600). Remote clients use `https://YOUR-WORKER.workers.dev/mcp` with the Relay Token as Bearer authorization. Remote access remains authenticated; an anonymous public browser-control URL would expose the owner's live browser and data.
 
-
