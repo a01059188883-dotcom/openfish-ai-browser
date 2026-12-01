@@ -2,3 +2,4 @@ OpenFish v2.26.0 release: one-time production release marker for iPhone-installa
 Diagnostic follow-up: deploy safe runtime-only auth secret-state reporting; preserve all existing secret values and vault data.
 Diagnostic follow-up: report whether encrypted vault data already exists before any key-recovery guidance.
 Production release retry after PR #45: deploy-time auth/vault preflight and /lotto-test smoke checks are enabled. Existing Worker secrets and encrypted vault data must remain unchanged.
+Retry guarded production deployment after authorized bootstrap and vault secret rotation on 2026-12-01. Preserve all other secrets and existing data.
