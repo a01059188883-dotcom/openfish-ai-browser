@@ -18,6 +18,15 @@ h2{font-size:16px;letter-spacing:-.2px}.stat{background:#0b1829;border-color:#29
 <section class="card"><h2>加密备份与恢复</h2><p class="hint">备份在服务端使用独立口令加密，浏览器不会收到明文密钥。请将备份文件与至少 16 位独立口令分开保存。恢复会整体替换当前密钥库。</p><label for="backupPassphrase">备份加密口令（至少 16 位）</label><input id="backupPassphrase" type="password" autocomplete="new-password" placeholder="设置或输入备份口令"><div class="row"><button id="exportVault" class="primary">生成加密备份</button><button id="restoreVault" class="danger">验证并恢复备份</button></div><label for="vaultBackupData">加密备份 JSON</label><textarea id="vaultBackupData" rows="5" spellcheck="false" placeholder="生成备份后复制保存；恢复时粘贴完整 JSON"></textarea><p class="hint" id="backupMessage">备份口令不会保存到浏览器或云端。</p></section>
 <section class="card"><h2>账户安全</h2><p class="hint">修改密码后，所有设备上的旧登录会话都会失效；当前设备会自动建立新会话。请使用独立且不重复的强密码。</p><label for="currentPassword">当前密码</label><input id="currentPassword" type="password" autocomplete="current-password" placeholder="输入当前密码"><label for="newPassword">新密码</label><input id="newPassword" type="password" autocomplete="new-password" minlength="14" placeholder="至少 14 个字符"><label for="confirmPassword">确认新密码</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="14" placeholder="再次输入新密码"><button id="changePassword" class="primary">修改密码并退出其他设备</button><p class="hint" id="passwordMessage">建议使用密码管理器生成并保存随机密码。</p></section>
 <section class="card"><div class="row between"><h2>云端浏览器管理</h2><span class="pill ok">手机可直接使用</span></div><p class="hint" id="cloudStatus">正在检查 Cloudflare 云端浏览器…</p><div class="row" style="margin-top:10px"><a href="/" style="color:#5ee0bd;border:1px solid #26364c;border-radius:9px;padding:10px 13px;text-decoration:none">打开浏览器前台 →</a><button id="cloudRefresh">刷新云端状态</button><button id="cloudClose" class="danger">结束云端会话</button></div><p class="hint" style="margin-top:8px">云端浏览器由 Worker 当前配置的引擎提供。启用自建 Playwright + Chromium 时，无需电脑端 Agent；Cloudflare Browser Run 仅作为回退方案。</p></section>
+<section class="card" id="websiteTestCard">
+<div class="row between"><h2>网站测试入口</h2><span class="pill ok">环境：test</span></div>
+<p class="hint">手动指定本次要测试的网站。连接前会再次显示完整目标并要求确认；只打开你确认的网址，不会自动切换正式站、测试站或其他站点。</p>
+<label for="testTargetUrl">目标网址（可手动修改）</label>
+<input id="testTargetUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" value="https://korea-lotto-3vx.pages.dev" placeholder="https://example.pages.dev">
+<div class="row"><button id="confirmTestTarget" class="primary">确认目标并打开测试网站</button><button id="resetTestTarget">恢复默认测试网址</button></div>
+<p class="hint" id="testTargetSummary">当前目标：https://korea-lotto-3vx.pages.dev · 环境标记：test</p>
+<div id="testTargetStatus" class="status">尚未连接。请检查网址后手动点击“确认目标并打开测试网站”。</div>
+</section>
 <section class="card"><h2>Agent 连接诊断</h2><p class="hint" id="relayGuide">正在检查 Cloudflare Relay 与电脑端 Agent 的连接状态…</p><div class="item" style="margin-top:10px"><b>电脑端启动方法</b><small>在已安装 OpenFish 的电脑项目目录中，确认 .env 已配置 OPENFISH_RELAY_URL、OPENFISH_RELAY_TOKEN、OPENFISH_LOCAL_API_KEY，然后运行：</small><pre>npm run start:bridge
 npm run start:relay-agent</pre><small>保持电脑开机、网络连接正常，并让两个进程持续运行。不要把 .env 或 Token 发给他人。</small></div></section>
 <section class="card"><h2>运行状态</h2><div class="grid"><div class="stat"><small>Bridge</small><b id="bridge">—</b></div><div class="stat"><small>浏览器</small><b id="browser">—</b></div><div class="stat"><small>API 请求</small><b id="requests">—</b></div><div class="stat"><small>异常数</small><b id="errors">—</b></div></div><p class="hint" id="meta" style="margin-top:10px">版本 / 运行时间：—</p></section>
@@ -72,6 +81,43 @@ $("saveVault").addEventListener("click",async()=>{const secrets={};if($("relaySe
 $("exportVault").addEventListener("click",async()=>{const passphrase=$("backupPassphrase").value;if(passphrase.length<16){$("backupMessage").textContent="备份口令至少需要 16 个字符。";return}const b=$("exportVault");b.disabled=true;try{const d=await api("/api/auth/vault/backup",{action:"export",passphrase});$("vaultBackupData").value=JSON.stringify(d.backup,null,2);$("backupMessage").textContent="加密备份已生成。请复制 JSON 并离线保存。";}catch(e){$("backupMessage").textContent=e.message}finally{b.disabled=false}});
 $("restoreVault").addEventListener("click",async()=>{const passphrase=$("backupPassphrase").value;if(passphrase.length<16){$("backupMessage").textContent="备份口令至少需要 16 个字符。";return}let backup;try{backup=JSON.parse($("vaultBackupData").value)}catch{$("backupMessage").textContent="备份 JSON 格式无效。";return}if(!confirm("恢复将整体替换当前云端密钥库，确定继续？"))return;const b=$("restoreVault");b.disabled=true;try{const d=await api("/api/auth/vault/backup",{action:"restore",passphrase,backup});$("backupMessage").textContent=d.message;await loadVault();}catch(e){$("backupMessage").textContent=e.message}finally{b.disabled=false}});
 $("changePassword").addEventListener("click",async()=>{const currentPassword=$("currentPassword").value,newPassword=$("newPassword").value,confirmPassword=$("confirmPassword").value;if(newPassword.length<14){$("passwordMessage").textContent="新密码至少需要 14 个字符。";return}if(newPassword!==confirmPassword){$("passwordMessage").textContent="两次输入的新密码不一致。";return}const b=$("changePassword");b.disabled=true;try{const d=await api("/api/auth/password",{currentPassword,newPassword},"PUT");$("currentPassword").value="";$("newPassword").value="";$("confirmPassword").value="";$("passwordMessage").textContent=d.message||"密码更新成功。";message("密码已更新，其他设备的登录会话已失效。","good")}catch(e){$("passwordMessage").textContent=e.message;message(e.message,"bad")}finally{b.disabled=false}});
+function validateTestTarget(raw){
+ let parsed;try{parsed=new URL(String(raw||"").trim())}catch{throw Error("请输入完整有效的网址，例如 https://korea-lotto-3vx.pages.dev")}
+ if(parsed.protocol!=="https:")throw Error("测试目标必须使用 HTTPS 地址。");
+ if(parsed.username||parsed.password)throw Error("网址不能包含用户名或密码。");
+ const host=parsed.hostname.toLowerCase();
+ if(!host||host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||/^127\./.test(host)||/^10\./.test(host)||/^192\.168\./.test(host)||/^172\.(1[6-9]|2[0-9]|3[01])\./.test(host))throw Error("不允许连接本机或内网地址。");
+ parsed.hash="";
+ return parsed.href;
+}
+function updateTestTargetSummary(){
+ const value=$("testTargetUrl").value.trim();
+ $("testTargetSummary").textContent="当前目标："+(value||"未填写")+" · 环境标记：test";
+}
+$("testTargetUrl").addEventListener("input",updateTestTargetSummary);
+$("resetTestTarget").addEventListener("click",()=>{$("testTargetUrl").value="https://korea-lotto-3vx.pages.dev";updateTestTargetSummary();$("testTargetStatus").textContent="已恢复默认测试网址；尚未连接。";$("testTargetStatus").className="status"});
+$("confirmTestTarget").addEventListener("click",async()=>{
+ const button=$("confirmTestTarget");let target;
+ try{target=validateTestTarget($("testTargetUrl").value)}catch(e){$("testTargetStatus").textContent=e.message;$("testTargetStatus").className="status bad";return}
+ const host=new URL(target).host;
+ if(!confirm("请确认本次只打开以下目标：\\n\\n"+target+"\\n\\n环境标记：test\\n目标主机："+host+"\\n\\n确认后将通过当前云端浏览器打开此网址；不会自动切换到其他站点。"))return;
+ button.disabled=true;button.textContent="正在打开…";
+ $("testTargetStatus").textContent="正在连接已确认的测试目标："+target;$("testTargetStatus").className="status";
+ try{
+  const result=await api("/api/cloud-browser/navigate",{url:target});
+  const finalUrl=String(result.url||target);
+  let sameOrigin=false;try{sameOrigin=new URL(finalUrl).origin===new URL(target).origin}catch{}
+  if(!sameOrigin){
+   await api("/api/cloud-browser/close",{});
+   throw Error("网站发生跨站重定向（返回："+finalUrl+"）。已结束本次浏览器会话，未继续测试其他站点。");
+  }
+  $("testTargetStatus").textContent="已打开并确认目标站点："+finalUrl+"。环境标记：test。";
+  $("testTargetStatus").className="status good";
+  await refreshCloud();
+ }catch(e){$("testTargetStatus").textContent="打开失败："+e.message+"。未自动改用其他站点；请检查浏览器连接后重试。";$("testTargetStatus").className="status bad"}
+ finally{button.disabled=false;button.textContent="确认目标并打开测试网站"}
+});
+updateTestTargetSummary();
 $("reloadVault").addEventListener("click",loadVault);
 $("refresh").addEventListener("click",refresh);$("cloudRefresh").addEventListener("click",refreshCloud);$("cloudClose").addEventListener("click",async()=>{if(!confirm("确定结束云端浏览器会话？"))return;try{await api("/api/cloud-browser/close",{});await refreshCloud();message("云端浏览器会话已结束","good")}catch(e){message(e.message,"bad")}});$("reloadSessions").addEventListener("click",()=>loadSessions().catch(e=>message(e.message,"bad")));$("reloadTasks").addEventListener("click",loadTaskHistory);$("searchTasks").addEventListener("click",loadTaskHistory);$("reloadEvents").addEventListener("click",()=>loadEvents().catch(e=>message(e.message,"bad")));
 $("createSession").addEventListener("click",async()=>{const b=$("createSession");b.disabled=true;try{await api("/api/browser/sessions",{name:$("sessionName").value.trim()||"Mobile AI Client"});$("sessionName").value="";await loadSessions();message("会话已创建","good")}catch(e){message(e.message,"bad")}finally{b.disabled=false}});
