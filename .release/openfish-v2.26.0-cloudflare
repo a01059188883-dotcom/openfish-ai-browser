@@ -2,3 +2,5 @@ OpenFish v2.26.0 release: iPhone PWA install manifest, offline app shell, privat
 Bootstrap diagnostics endpoint added for safe Worker-to-Durable-Object secret binding verification.
 
 Worker-to-Durable-Object secret presence diagnostics split by runtime boundary.
+
+Route fix: serve /lotto-test.html through the same public asset route as /lotto-test, without weakening protected API authentication.
