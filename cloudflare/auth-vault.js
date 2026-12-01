@@ -245,12 +245,12 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       crypto.getRandomValues(salt);
       digest = await passwordHash(password, salt);
     } catch (error) {
-      return json({ error: "管理员密码加密失败。", stage: "password_hash", detail: String(error?.message || error).slice(0, 240) }, 500);
+      return json({ error: "管理员密码加密失败（password_hash）：" + String(error?.message || error).slice(0, 180) }, 500);
     }
     try {
       await ctx.storage.put("auth:user", { username, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, createdAt: Date.now(), role: "owner" });
     } catch (error) {
-      return json({ error: "管理员账号写入存储失败。", stage: "storage_put", detail: String(error?.message || error).slice(0, 240) }, 500);
+      return json({ error: "管理员账号写入存储失败（storage_put）：" + String(error?.message || error).slice(0, 180) }, 500);
     }
     // Account creation is authoritative once the record is stored. Audit logging
     // must never turn a successful bootstrap into a misleading HTTP 500.
