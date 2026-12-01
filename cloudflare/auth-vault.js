@@ -266,8 +266,15 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     const nextPassword = String(body.newPassword || "");
     const username = cleanUsername(body.username);
     if (!validSecret(env.OPENFISH_ADMIN_RECOVERY_SECRET)) return json({ error: "管理员恢复功能尚未配置。请在 Cloudflare Worker Secrets 中设置 OPENFISH_ADMIN_RECOVERY_SECRET。" }, 503);
+    const recoveryRateKey = "recovery-rate:" + await hex(await sha256(clientAddress(request)));
+    const recoveryNow = Date.now();
+    let recoveryRate = await ctx.storage.get(recoveryRateKey) || { count: 0, resetAt: recoveryNow + LOGIN_WINDOW_MS };
+    if (recoveryRate.resetAt <= recoveryNow) recoveryRate = { count: 0, resetAt: recoveryNow + LOGIN_WINDOW_MS };
+    if (recoveryRate.count >= MAX_LOGIN_ATTEMPTS) return json({ error: "恢复尝试次数过多，请 15 分钟后重试。" }, 429, { "retry-after": String(Math.ceil((recoveryRate.resetAt - recoveryNow) / 1000)) });
     const secretMatches = validSecret(supplied) && constantTimeEqual(encoder.encode(supplied), encoder.encode(env.OPENFISH_ADMIN_RECOVERY_SECRET));
     if (!secretMatches) {
+      recoveryRate.count++;
+      await ctx.storage.put(recoveryRateKey, recoveryRate, { expirationTtl: Math.ceil(LOGIN_WINDOW_MS / 1000) });
       await audit(ctx, "auth.recovery.failed", username || "unknown");
       return json({ error: "恢复授权口令不正确。" }, 401);
     }
@@ -278,13 +285,13 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     }
     const user = await ctx.storage.get("auth:user");
     if (!user) return json({ error: "管理员尚未初始化，请使用首次初始化流程。" }, 409);
-    if (username !== user.username) return json({ error: "管理员账号不匹配。" }, 401);
+    if (username !== user.username) {\n      recoveryRate.count++;\n      await ctx.storage.put(recoveryRateKey, recoveryRate, { expirationTtl: Math.ceil(LOGIN_WINDOW_MS / 1000) });\n      await audit(ctx, "auth.recovery.failed", username || "unknown");\n      return json({ error: "管理员账号不匹配。" }, 401);\n    }
     if (nextPassword.length < 14 || nextPassword.length > 256) return json({ error: "新密码必须为 14–256 个字符。" }, 400);
     const salt = new Uint8Array(16);
     crypto.getRandomValues(salt);
     const digest = await passwordHash(nextPassword, salt);
     await ctx.storage.put("auth:user", { ...user, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, passwordChangedAt: Date.now(), passwordRecoveryAt: Date.now() });
-    await ctx.storage.put("auth:recovery-used", base64url(recoveryFingerprint));
+    await ctx.storage.put("auth:recovery-used", base64url(recoveryFingerprint));\n    await ctx.storage.delete(recoveryRateKey);
     const sessions = await ctx.storage.list({ prefix: "session:" });
     const sessionKeys = [...sessions.keys()];
     if (sessionKeys.length) await ctx.storage.delete(sessionKeys);
