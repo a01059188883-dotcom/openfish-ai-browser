@@ -285,7 +285,12 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     }
     const user = await ctx.storage.get("auth:user");
     if (!user) return json({ error: "管理员尚未初始化，请使用首次初始化流程。" }, 409);
-    if (username !== user.username) {\n      recoveryRate.count++;\n      await ctx.storage.put(recoveryRateKey, recoveryRate, { expirationTtl: Math.ceil(LOGIN_WINDOW_MS / 1000) });\n      await audit(ctx, "auth.recovery.failed", username || "unknown");\n      return json({ error: "管理员账号不匹配。" }, 401);\n    }
+    if (username !== user.username) {
+      recoveryRate.count++;
+      await ctx.storage.put(recoveryRateKey, recoveryRate, { expirationTtl: Math.ceil(LOGIN_WINDOW_MS / 1000) });
+      await audit(ctx, "auth.recovery.failed", username || "unknown");
+      return json({ error: "管理员账号不匹配。" }, 401);
+    }
     if (nextPassword.length < 14 || nextPassword.length > 256) return json({ error: "新密码必须为 14–256 个字符。" }, 400);
     const salt = new Uint8Array(16);
     crypto.getRandomValues(salt);
