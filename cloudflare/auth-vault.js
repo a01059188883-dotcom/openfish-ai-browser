@@ -239,10 +239,22 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username)) return json({ error: "Username must be 3–64 characters: a-z, 0-9, dot, underscore or hyphen." }, 400);
     if (password.length < 14 || password.length > 256) return json({ error: "Use a unique password with at least 14 characters." }, 400);
     if (!validSecret(env.OPENFISH_VAULT_KEY)) return json({ error: "Cloud vault encryption is not configured. Set OPENFISH_VAULT_KEY before bootstrap." }, 503);
-    const salt = new Uint8Array(16); crypto.getRandomValues(salt);
-    const digest = await passwordHash(password, salt);
-    await ctx.storage.put("auth:user", { username, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, createdAt: Date.now(), role: "owner" });
-    await audit(ctx, "admin.bootstrap", username);
+    const salt = new Uint8Array(16);
+    let digest;
+    try {
+      crypto.getRandomValues(salt);
+      digest = await passwordHash(password, salt);
+    } catch (error) {
+      return json({ error: "管理员密码加密失败。", stage: "password_hash", detail: String(error?.message || error).slice(0, 240) }, 500);
+    }
+    try {
+      await ctx.storage.put("auth:user", { username, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, createdAt: Date.now(), role: "owner" });
+    } catch (error) {
+      return json({ error: "管理员账号写入存储失败。", stage: "storage_put", detail: String(error?.message || error).slice(0, 240) }, 500);
+    }
+    // Account creation is authoritative once the record is stored. Audit logging
+    // must never turn a successful bootstrap into a misleading HTTP 500.
+    try { await audit(ctx, "admin.bootstrap", username); } catch {}
     return json({ ok: true, initialized: true, message: "Administrator created. Remove OPENFISH_BOOTSTRAP_SECRET from Worker secrets after first login." }, 201);
   }
 
