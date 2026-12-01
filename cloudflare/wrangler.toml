@@ -22,13 +22,3 @@ new_sqlite_classes = ["OpenFishRelay"]
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
 
-# Isolated Cloudflare Worker Preview settings. These do not change production bindings.
-[previews.vars]
-OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
-
-[previews.browser]
-binding = "BROWSER"
-
-[[previews.durable_objects.bindings]]
-name = "OPENFISH_RELAY"
-class_name = "OpenFishRelay"
