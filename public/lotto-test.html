@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07111f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>OpenFish · Lotto 手机测试中心</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101d30;--line:#293e57;--text:#edf4ff;--muted:#9aacc4;--accent:#63e4c2;--bad:#ff8585;--warn:#f0c879}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% -10%,rgba(42,108,139,.2),transparent 38%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif;line-height:1.5}
+header{position:sticky;top:0;z-index:5;padding:13px max(14px,calc((100vw - 980px)/2));background:#081525ed;backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0}header p{margin:3px 0 0;color:var(--muted);font-size:12px}.wrap{max-width:1000px;margin:auto;padding:14px 12px calc(40px + env(safe-area-inset-bottom))}
+.card{background:linear-gradient(150deg,#132239,#0e1a2b);border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}h2{font-size:16px;margin:0 0 10px}
+button,a.btn{border:1px solid #344c67;background:#192d45;color:var(--text);padding:10px 12px;min-height:42px;border-radius:9px;font:inherit;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.primary{background:linear-gradient(135deg,#16856f,#126451);border-color:#16856f}button:disabled{opacity:.45}
+input{width:100%;min-height:44px;padding:10px 12px;background:#081525;border:1px solid #304760;color:var(--text);border-radius:9px;font:inherit}
+.muted,.hint{color:var(--muted);font-size:12px}.status{font-size:13px;color:var(--warn);margin-top:8px}.status.good{color:var(--accent)}.status.bad{color:var(--bad)}
+.pill{border:1px solid var(--line);border-radius:30px;padding:5px 9px;font-size:12px;color:var(--warn)}.pill.good{color:var(--accent)}
+.viewport{background:#050b13;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:190px;display:grid;place-items:center}
+.viewport img{display:block;width:100%;height:auto;cursor:crosshair}.empty{padding:28px 14px;text-align:center;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.check{background:#0b1829;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px}.check b{display:block;margin-bottom:3px}.check.ok b{color:var(--accent)}.check.fail b{color:var(--bad)}
+.controls{display:flex;gap:7px;flex-wrap:wrap}.controls button{font-size:13px;min-height:38px;padding:7px 10px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#081321;padding:11px;border-radius:9px;max-height:240px;overflow:auto;font-size:12px}
+@media(min-width:700px){.wrap{padding:22px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><div class="row between"><div><h1>◉ Lotto 手机测试中心</h1><p>OpenFish 云端浏览器 · 无需电脑插件</p></div><span id="connection" class="pill">检查登录中</span></div></header>
+<main class="wrap">
+<section class="card">
+<div class="row between"><h2>第一步 · 连接测试环境</h2><a class="btn" href="/admin">账号登录 / 管理</a></div>
+<p class="hint">登录后，测试中心会使用独立云端浏览器打开 Lotto 网站。不会读取或修改你的 Lotto 账号资料。</p>
+<div class="row"><button id="openLotto" class="primary">打开 KOREA LOTTO 测试网站</button><button id="refresh" disabled>刷新页面</button><button id="close" disabled>结束浏览器会话</button></div>
+<div id="message" class="status">正在检查登录状态…</div>
+</section>
+<section class="card">
+<div class="row between"><h2>第二步 · 页面预览</h2><span id="pageState" class="pill">尚未打开</span></div>
+<div class="viewport" id="viewport"><div class="empty">点击“打开 KOREA LOTTO 测试网站”开始。网页截图会显示在这里，截图用于预览；通过下方安全控件列表操作网页。</div></div>
+<p class="hint">截图仅供预览。测试中心只开放生成、查询、切换和查看类按钮，不开放投注、购买、支付、删除等操作。坐标点击不会在本机 Safari 中执行。</p>
+</section>
+<section class="card">
+<div class="row between"><h2>第三步 · 自动页面检查</h2><button id="runChecks" disabled>运行页面体检</button></div>
+<div id="checks" class="grid"><div class="check">等待打开 Lotto 网站</div></div>
+</section>
+<section class="card">
+<div class="row between"><h2>页面可操作控件</h2><button id="refreshControls" disabled>重新读取</button></div>
+<p class="hint">这里只列出网页上实际检测到的可见控件。点按某个按钮会在云端网页中执行对应操作。</p>
+<div id="controls" class="controls"><span class="muted">尚未读取</span></div>
+</section>
+<section class="card">
+<div class="row between"><h2>浏览器诊断信息</h2><button id="copyReport" disabled>复制测试报告</button></div>
+<pre id="report">等待测试…</pre>
+</section>
+</main>
+<script src="/lotto-test.js" defer></script>
+</body></html>
