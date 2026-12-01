@@ -56,7 +56,7 @@ export default {
       if (env.ASSETS) return env.ASSETS.fetch(new Request(new URL("/", request.url), request));
       return new Response("OpenFish mobile frontend assets are not configured.", { status: 503 });
     }
-    if (url.pathname === "/lotto-test" || url.pathname === "/lotto-test/") {
+    if (url.pathname === "/lotto-test" || url.pathname === "/lotto-test/" || url.pathname === "/lotto-test.html") {
       if (!env.ASSETS) return new Response("OpenFish assets are not configured.", { status: 503 });
       return env.ASSETS.fetch(new Request(new URL("/lotto-test.html", request.url), request));
     }
