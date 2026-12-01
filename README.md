@@ -110,11 +110,11 @@ For the manual GitHub Actions production workflow, configure repository secrets 
 
 ### Encrypted backup and restore
 
-The mobile admin supports an encrypted vault backup envelope. Export and restore require a separate 16–256 character passphrase; the Worker derives an AES-256-GCM key with PBKDF2-SHA-256 (600,000 iterations), random salt and IV, and authenticated context. The browser receives only ciphertext. Restore validates the entire schema and all credential fields before a single encrypted vault write; a wrong passphrase or malformed backup leaves the current vault unchanged. Keep the backup file and passphrase in separate secure locations. This is a portable encrypted backup, not automatic encryption-key rotation.
+The mobile admin supports an encrypted vault backup envelope. Export and restore require a separate 16–256 character passphrase; the Worker derives an AES-256-GCM key with PBKDF2-SHA-256 (100,000 iterations), random salt and IV, and authenticated context. The browser receives only ciphertext. Restore validates the entire schema and all credential fields before a single encrypted vault write; a wrong passphrase or malformed backup leaves the current vault unchanged. Keep the backup file and passphrase in separate secure locations. This is a portable encrypted backup, not automatic encryption-key rotation.
 
 ### Security model
 
-- Owner password hashes use PBKDF2-HMAC-SHA-256 with a per-account random salt and 310,000 iterations; login attempts are rate-limited.
+- Owner password hashes use PBKDF2-HMAC-SHA-256 with a per-account random salt and 100,000 iterations, matching Cloudflare Workers WebCrypto's supported limit; login attempts are rate-limited.
 - Admin sessions are random, 12-hour, `HttpOnly`, `Secure`, `SameSite=Strict` cookies. The UI uses same-origin requests and does not save bearer tokens in localStorage or sessionStorage.
 - Relay and Engine tokens are encrypted at rest with AES-256-GCM using the separately configured `OPENFISH_VAULT_KEY`; only masked status is returned to the browser.
 - Session records, encrypted vault data and bounded security audit events live in the existing Cloudflare Durable Object storage.
