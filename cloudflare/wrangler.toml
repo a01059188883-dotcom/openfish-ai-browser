@@ -21,3 +21,4 @@ new_sqlite_classes = ["OpenFishRelay"]
 
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+
