@@ -1,9 +1,9 @@
 const COOKIE = "__Host-openfish_session";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const PASSWORD_ITERATIONS = 310000;
+const PASSWORD_ITERATIONS = 100000; // Cloudflare Workers WebCrypto PBKDF2 iteration ceiling.
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const BACKUP_ITERATIONS = 600000;
+const BACKUP_ITERATIONS = 100000; // Keep backup KDF within the same Workers WebCrypto limit.
 const encoder = new TextEncoder();
 const BACKUP_AAD = encoder.encode("OpenFish encrypted vault backup v1");
 
