@@ -52,7 +52,7 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
-          echo "Existing Cloudflare Worker bootstrap and vault secrets will be preserved; production readiness is checked after deployment."
+          echo "Existing Cloudflare Worker bootstrap and vault secrets will be preserved; production readiness is checked before any deployment."
           if [ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ] && [ "${#BROWSER_ENGINE_TOKEN}" -ge 32 ]; then
             echo "cloudrun_enabled=true" >> "$GITHUB_OUTPUT"
             echo "All Cloud Run deployment credentials are configured."
@@ -60,6 +60,15 @@ jobs:
             echo "cloudrun_enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Cloud Run deployment skipped: GCP federation credentials and a 32+ character browser engine token are optional. Cloudflare Browser Run remains the cloud-browser provider."
           fi
+
+      # Check the currently serving Worker before changing either Cloud Run or Worker production.
+      # This prevents a release from replacing a working deployment when auth/vault bindings are unhealthy.
+      - name: Preflight current production bootstrap and vault
+        run: |
+          set -euo pipefail
+          base="https://openfish-ai-browser-relay.a01059188883.workers.dev"
+          curl --retry 5 --retry-delay 2 -fsS "$base/api/auth/bootstrap-status" -o /tmp/openfish-bootstrap-preflight.json
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-bootstrap-preflight.json","utf8")); const keys=["workerBootstrapBindingPresent","workerVaultBindingPresent","bootstrapSecretForwarded","vaultKeyForwarded","bootstrapSecretConfigured","vaultKeyConfigured"]; const failed=keys.filter(k=>s[k]!==true); if(failed.length){console.error("Pre-deploy auth preflight failed: "+failed.join(", ")); console.error("Safe secret states: "+JSON.stringify({bootstrapWorker:s.bootstrapSecretState,bootstrapForwarded:s.bootstrapForwardedState,bootstrapConfigured:s.bootstrapSecretConfigured,vaultWorker:s.vaultKeyState,vaultForwarded:s.vaultForwardedState,vaultConfigured:s.vaultKeyConfigured,administratorInitialized:Boolean(s.administratorInitialized),vaultDataPresent:Boolean(s.vaultDataPresent)}));process.exit(1)} console.log("Pre-deploy auth preflight passed; administratorInitialized="+Boolean(s.administratorInitialized));'
 
       - name: Authenticate to Google Cloud with Workload Identity Federation
         if: steps.config.outputs.cloudrun_enabled == 'true'
@@ -151,5 +160,10 @@ jobs:
           curl --retry 5 --retry-delay 2 -fsS "$base/sw.js" -o /tmp/openfish-sw.js
           grep -Fq 'openfish-pwa-v2.26.0' /tmp/openfish-sw.js
           curl --retry 5 --retry-delay 2 -fsS "$base/openfish-icon.svg" -o /tmp/openfish-icon.svg
+          curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test" -o /tmp/openfish-lotto-test.html
+          grep -Fq 'Lotto 手机测试中心' /tmp/openfish-lotto-test.html
+          grep -Fq 'lotto-test.js' /tmp/openfish-lotto-test.html
+          curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test.js" -o /tmp/openfish-lotto-test.js
+          grep -Fq 'https://korea-lotto-3vx.pages.dev/' /tmp/openfish-lotto-test.js
           node -e 'const x=require("/tmp/openfish-openapi.json"); for (const p of ["/api/v1/browser/status","/api/v1/browser/navigate","/api/v1/browser/action"]) if(!x.paths?.[p]) process.exit(1);'
           echo "Production Worker frontend, installable PWA, and browser plugin schema are reachable and match v2.26.0."
