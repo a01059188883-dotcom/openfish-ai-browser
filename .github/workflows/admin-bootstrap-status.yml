@@ -1,0 +1,17 @@
+name: OpenFish Admin Bootstrap Status
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/admin-bootstrap-status.yml"
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read safe administrator initialization status
+        run: |
+          set -euo pipefail
+          curl --retry 3 --retry-delay 2 -fsS "https://openfish-ai-browser-relay.a01059188883.workers.dev/api/auth/bootstrap-status" -o /tmp/status.json
+          node -e 'const s=require("/tmp/status.json"); console.log(JSON.stringify({ok:s.ok,workerBootstrapBindingPresent:s.workerBootstrapBindingPresent,workerVaultBindingPresent:s.workerVaultBindingPresent,bootstrapSecretConfigured:s.bootstrapSecretConfigured,vaultKeyConfigured:s.vaultKeyConfigured,administratorInitialized:s.administratorInitialized},null,2));'
