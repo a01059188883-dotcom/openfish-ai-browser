@@ -106,7 +106,12 @@ $("confirmTestTarget").addEventListener("click",async()=>{
  try{
   const result=await api("/api/cloud-browser/navigate",{url:target});
   const finalUrl=String(result.url||target);
-  $("testTargetStatus").textContent="已发送打开请求。目标输入为："+target+"；浏览器返回："+finalUrl+"。如返回网址与目标不同，请停止测试并检查网站重定向。环境标记：test。";
+  let sameOrigin=false;try{sameOrigin=new URL(finalUrl).origin===new URL(target).origin}catch{}
+  if(!sameOrigin){
+   await api("/api/cloud-browser/close",{});
+   throw Error("网站发生跨站重定向（返回："+finalUrl+"）。已结束本次浏览器会话，未继续测试其他站点。");
+  }
+  $("testTargetStatus").textContent="已打开并确认目标站点："+finalUrl+"。环境标记：test。";
   $("testTargetStatus").className="status good";
   await refreshCloud();
  }catch(e){$("testTargetStatus").textContent="打开失败："+e.message+"。未自动改用其他站点；请检查浏览器连接后重试。";$("testTargetStatus").className="status bad"}
