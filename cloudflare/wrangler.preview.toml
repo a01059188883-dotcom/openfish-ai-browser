@@ -1,0 +1,25 @@
+name = "openfish-browser-preview"
+main = "worker.js"
+compatibility_date = "2026-11-18"
+compatibility_flags = ["nodejs_compat"]
+
+[browser]
+binding = "BROWSER"
+
+[assets]
+directory = "../public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "OPENFISH_RELAY"
+class_name = "OpenFishRelay"
+
+# This migration creates a NEW SQLite Durable Object namespace for preview.
+# Never reuse the production namespace or production migration tag.
+[[migrations]]
+tag = "preview-v1"
+new_sqlite_classes = ["OpenFishRelay"]
+
+[vars]
+OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
