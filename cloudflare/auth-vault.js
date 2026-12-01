@@ -296,7 +296,8 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     crypto.getRandomValues(salt);
     const digest = await passwordHash(nextPassword, salt);
     await ctx.storage.put("auth:user", { ...user, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, passwordChangedAt: Date.now(), passwordRecoveryAt: Date.now() });
-    await ctx.storage.put("auth:recovery-used", base64url(recoveryFingerprint));\n    await ctx.storage.delete(recoveryRateKey);
+    await ctx.storage.put("auth:recovery-used", base64url(recoveryFingerprint));
+    await ctx.storage.delete(recoveryRateKey);
     const sessions = await ctx.storage.list({ prefix: "session:" });
     const sessionKeys = [...sessions.keys()];
     if (sessionKeys.length) await ctx.storage.delete(sessionKeys);
