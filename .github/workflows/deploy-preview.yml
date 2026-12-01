@@ -2,6 +2,9 @@ name: Deploy OpenFish Preview Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - test/manual-website-target-entry
 
 permissions:
   contents: read
