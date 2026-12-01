@@ -258,6 +258,39 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     return json({ ok: true, initialized: true, message: "Administrator created. Remove OPENFISH_BOOTSTRAP_SECRET from Worker secrets after first login." }, 201);
   }
 
+  if (path === "/auth/recover" && request.method === "POST") {
+    let body;
+    try { body = await readJson(); } catch (error) { return json({ error: error.message }, 400); }
+    const supplied = String(body.recoverySecret || "");
+    const nextPassword = String(body.newPassword || "");
+    const username = cleanUsername(body.username);
+    if (!validSecret(env.OPENFISH_ADMIN_RECOVERY_SECRET)) return json({ error: "管理员恢复功能尚未配置。请在 Cloudflare Worker Secrets 中设置 OPENFISH_ADMIN_RECOVERY_SECRET。" }, 503);
+    const secretMatches = validSecret(supplied) && constantTimeEqual(encoder.encode(supplied), encoder.encode(env.OPENFISH_ADMIN_RECOVERY_SECRET));
+    if (!secretMatches) {
+      await audit(ctx, "auth.recovery.failed", username || "unknown");
+      return json({ error: "恢复授权口令不正确。" }, 401);
+    }
+    const recoveryFingerprint = await sha256(supplied);
+    const usedFingerprint = await ctx.storage.get("auth:recovery-used");
+    if (usedFingerprint && constantTimeEqual(recoveryFingerprint, fromBase64url(usedFingerprint))) {
+      return json({ error: "此恢复口令已使用。请先在 Cloudflare Worker Secrets 中更换 OPENFISH_ADMIN_RECOVERY_SECRET。" }, 409);
+    }
+    const user = await ctx.storage.get("auth:user");
+    if (!user) return json({ error: "管理员尚未初始化，请使用首次初始化流程。" }, 409);
+    if (username !== user.username) return json({ error: "管理员账号不匹配。" }, 401);
+    if (nextPassword.length < 14 || nextPassword.length > 256) return json({ error: "新密码必须为 14–256 个字符。" }, 400);
+    const salt = new Uint8Array(16);
+    crypto.getRandomValues(salt);
+    const digest = await passwordHash(nextPassword, salt);
+    await ctx.storage.put("auth:user", { ...user, salt: base64url(salt), passwordHash: base64url(digest), iterations: PASSWORD_ITERATIONS, passwordChangedAt: Date.now(), passwordRecoveryAt: Date.now() });
+    await ctx.storage.put("auth:recovery-used", base64url(recoveryFingerprint));
+    const sessions = await ctx.storage.list({ prefix: "session:" });
+    const sessionKeys = [...sessions.keys()];
+    if (sessionKeys.length) await ctx.storage.delete(sessionKeys);
+    await audit(ctx, "auth.password.recovered", user.username);
+    return json({ ok: true, message: "管理员密码已重置。所有旧登录会话已失效；请使用新密码登录。" });
+  }
+
   if (path === "/auth/login" && request.method === "POST") {
     let body;
     try { body = await readJson(); } catch (error) { return json({ error: error.message }, 400); }
