@@ -5,3 +5,4 @@ Worker-to-Durable-Object secret presence diagnostics split by runtime boundary.
 
 Route fix: serve /lotto-test.html through the same public asset route as /lotto-test, without weakening protected API authentication.
 Admin bootstrap: return stage-specific safe diagnostics for password hashing/storage failures; audit logging no longer causes a false bootstrap failure after account creation.
+Bootstrap diagnostics: include safe password-hash/storage error details in the visible initialization response.
