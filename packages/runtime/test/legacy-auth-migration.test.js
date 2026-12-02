@@ -86,6 +86,27 @@ test("shared Auth import is idempotent and never overwrites an existing administ
   assert.equal((await existingContext.storage.get("auth:user")).username, "existing-owner");
 });
 
+test("matching migration marker repairs a missing owner record without overwriting another administrator", async () => {
+  const fingerprint = await legacyIdentityFingerprint(base);
+  const repairContext = { storage: new MigrationStorage({
+    "migration:legacy-identity:v1": { fingerprint, source: "production", status: "imported" }
+  }) };
+  const repaired = await importLegacyIdentityRecord(repairContext, { admin: base, fingerprint, source: "production" });
+  assert.equal(repaired.status, "restored_matching_legacy");
+  assert.equal(repaired.restored, true);
+  assert.equal((await repairContext.storage.get("auth:user")).username, "kuaitaoms");
+  const repeated = await importLegacyIdentityRecord(repairContext, { admin: base, fingerprint, source: "production" });
+  assert.equal(repeated.status, "already_imported");
+
+  const conflictContext = { storage: new MigrationStorage({
+    "migration:legacy-identity:v1": { fingerprint, source: "production", status: "imported" },
+    "auth:user": { ...base, username: "different-owner" }
+  }) };
+  const conflict = await importLegacyIdentityRecord(conflictContext, { admin: base, fingerprint, source: "production" });
+  assert.equal(conflict.status, "existing_admin_conflict");
+  assert.equal((await conflictContext.storage.get("auth:user")).username, "different-owner");
+});
+
 test("shared Auth import rejects a changed fingerprint and malformed source", async () => {
   const context = { storage: new MigrationStorage() };
   const fingerprint = await legacyIdentityFingerprint(base);
