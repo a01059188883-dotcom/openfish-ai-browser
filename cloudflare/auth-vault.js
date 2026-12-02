@@ -173,7 +173,8 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     ...env,
     OPENFISH_BOOTSTRAP_SECRET: request.headers.get("x-openfish-internal-bootstrap-secret") || env.OPENFISH_BOOTSTRAP_SECRET,
     OPENFISH_VAULT_KEY: request.headers.get("x-openfish-internal-vault-key") || env.OPENFISH_VAULT_KEY,
-    OPENFISH_ADMIN_RECOVERY_SECRET: request.headers.get("x-openfish-internal-recovery-secret") || env.OPENFISH_ADMIN_RECOVERY_SECRET
+    OPENFISH_ADMIN_RECOVERY_SECRET: request.headers.get("x-openfish-internal-recovery-secret") || env.OPENFISH_ADMIN_RECOVERY_SECRET,
+    OPENFISH_MIGRATION_SECRET: request.headers.get("x-openfish-internal-migration-secret") || env.OPENFISH_MIGRATION_SECRET
   };
   const url = new URL(request.url);
   const path = url.pathname;
@@ -228,6 +229,37 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid JSON body.");
     return data;
   };
+
+  if (path === "/auth/migrate-import" && request.method === "POST") {
+    const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
+    if (!validSecret(env.OPENFISH_MIGRATION_SECRET) || !constantTimeEqual(encoder.encode(supplied), encoder.encode(env.OPENFISH_MIGRATION_SECRET))) return json({ error: "Migration authorization required." }, 401);
+    let body;
+    try { body = await readJson(100 * 1024); } catch (error) { return json({ error: error.message }, 400); }
+    const source = String(body.source || "");
+    const legacy = body.legacy;
+    if (!["production", "preview"].includes(source) || !legacy || typeof legacy !== "object") return json({ error: "Invalid migration source or payload." }, 400);
+    const user = legacy.admin;
+    const vault = legacy.vault;
+    if (user && (typeof user.username !== "string" || typeof user.salt !== "string" || typeof user.passwordHash !== "string" || !Number.isInteger(user.iterations) || user.iterations < 1 || user.iterations > PASSWORD_ITERATIONS || user.role !== "owner")) return json({ error: "Legacy administrator record is invalid." }, 400);
+    if (vault && (typeof vault.iv !== "string" || typeof vault.data !== "string" || !Number.isFinite(vault.updatedAt))) return json({ error: "Legacy encrypted vault record is invalid." }, 400);
+    const marker = "migration:legacy:" + source;
+    const previous = await ctx.storage.get(marker);
+    if (previous) return json({ ok: true, repeated: true, source, administrator: previous.administrator, vault: previous.vault });
+    const result = await ctx.storage.transaction(async tx => {
+      const already = await tx.get(marker);
+      if (already) return { repeated: true, administrator: already.administrator, vault: already.vault };
+      const existingAdmin = await tx.get("auth:user");
+      const existingVault = await tx.get("vault:encrypted");
+      let administrator = existingAdmin ? "preserved-existing" : "not-present";
+      let vaultResult = existingVault ? "preserved-existing" : "not-present";
+      if (!existingAdmin && user) { await tx.put("auth:user", user); administrator = "imported"; }
+      if (!existingVault && vault) { await tx.put("vault:encrypted", vault); vaultResult = "imported-encrypted"; }
+      await tx.put(marker, { source, at: new Date().toISOString(), administrator, vault: vaultResult });
+      return { repeated: false, administrator, vault: vaultResult };
+    });
+    try { await audit(ctx, "auth.legacy.migrated", source); } catch {}
+    return json({ ok: true, source, ...result });
+  }
 
   if (path === "/auth/bootstrap" && request.method === "POST") {
     let body;
