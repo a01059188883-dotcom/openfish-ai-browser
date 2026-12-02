@@ -1,6 +1,6 @@
 import mobileAdminHtml from "./mobile-admin.html";
 import { handleAuthVaultRoute } from "./auth-vault.js";
-import { importLegacyIdentityRecord, legacyIdentityFingerprint, planLegacyIdentityMigration } from "./legacy-auth-migration.js";
+import { importLegacyIdentityRecord, planLegacyIdentityMigration } from "./legacy-auth-migration.js";
 import { acquire, connect } from "@cloudflare/playwright";
 
 const VERSION = "2.26.0";
