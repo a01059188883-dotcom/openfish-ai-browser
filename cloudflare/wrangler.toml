@@ -30,3 +30,5 @@ class_name = "OpenFishAuth"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["OpenFishAuth"]
+
+OPENFISH_MIGRATION_SOURCE = "production"
