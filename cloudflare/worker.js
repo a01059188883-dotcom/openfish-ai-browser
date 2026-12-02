@@ -77,18 +77,21 @@ export default {
       const migrationSecret = env.OPENFISH_MIGRATION_SECRET || "";
       if (migrationSecret.length < 32 || migrationSecret.length > 4096) return json({ error: "Server-side migration authorization is not configured." }, 503);
       if (!env.OPENFISH_PREVIEW_RELAY || !env.OPENFISH_AUTH) return json({ error: "Production, preview, and shared Auth Durable Object bindings are all required." }, 503);
-      const readLegacy = async stub => {
+      const readLegacy = async (stub, label) => {
         const response = await stub.fetch(new Request("https://relay.internal/_internal/legacy-identity", {
           method: "POST", headers: { "x-openfish-internal-migration-secret": migrationSecret }
         }));
-        if (!response.ok) throw new Error("Legacy Relay identity read failed (" + response.status + ").");
+        if (!response.ok) {
+          const detail = await response.json().catch(() => ({}));
+          throw new Error("Legacy Relay identity read failed for " + label + " (" + response.status + ", " + String(detail.reason || "unknown") + ").");
+        }
         return response.json();
       };
       let productionLegacy, previewLegacy;
       try {
         [productionLegacy, previewLegacy] = await Promise.all([
-          readLegacy(relayStub(env)),
-          readLegacy(env.OPENFISH_PREVIEW_RELAY.get(env.OPENFISH_PREVIEW_RELAY.idFromName("primary")))
+          readLegacy(relayStub(env), "production"),
+          readLegacy(env.OPENFISH_PREVIEW_RELAY.get(env.OPENFISH_PREVIEW_RELAY.idFromName("primary")), "preview")
         ]);
       } catch (error) {
         return json({ error: String(error?.message || error).slice(0, 220), status: "legacy_read_failed" }, 502);
@@ -388,7 +391,7 @@ export class OpenFishAuth {
     if (path === "/_internal/import-legacy-identity" && request.method === "POST") {
       const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
       const expected = this.migrationSecret;
-      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
+      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required.", reason: expected.length < 32 || expected.length > 4096 ? "relay_secret_missing" : supplied.length < 32 || supplied.length > 4096 ? "forwarded_secret_missing" : "secret_mismatch" }, 401);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid migration payload." }, 400); }
       try {
