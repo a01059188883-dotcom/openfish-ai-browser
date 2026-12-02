@@ -150,11 +150,12 @@ The migration code is implemented on the follow-up branch and is intentionally s
 ### Operator sequence
 
 1. Configure the same randomly generated `OPENFISH_MIGRATION_SECRET` (at least 32 characters) on the production Worker and preview Worker. Do not put it in browser settings or frontend configuration.
-2. Keep the new Auth binding deployed but do not enable shared-auth routing until the migration preflight is clear.
+2. Deploy the new Auth class and migration routes with `OPENFISH_SHARED_AUTH_ENABLED = "false"` in both Workers. This preserves the current local login path while the Auth namespace is created.
 3. Send a same-origin `POST /api/auth/migration-preflight` to the production Worker. It returns only the comparison status, source and username, never the password salt or hash.
 4. Continue only for `matching_legacy_identity`, `single_legacy_identity`, or `no_legacy_identity`. Stop for `identity_conflict`, `invalid_legacy_record`, or `legacy_read_failed`.
 5. For one or matching records, send same-origin `POST /api/auth/migrate-legacy` to the production Worker. The server performs the import; no credentials are supplied by the browser.
-6. Verify the Auth DO status and log in on preview and production before enabling both environments' shared-auth routing.
+6. Enable shared-auth routing on preview only, then verify preview login, password change, local Vault access and Relay-token isolation. Keep production on legacy mode during this preview acceptance.
+7. Enable shared-auth routing on production only after preview acceptance passes. Retain legacy records and prior Worker deployments for rollback.
 
 ### Durable Object integration coverage
 
