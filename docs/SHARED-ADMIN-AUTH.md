@@ -96,7 +96,7 @@ script_name = "openfish-ai-browser-relay"
 - Cloudflare documents `script_name` as the external Worker owner for a Durable Object class binding. This supports the planned topology, but does not itself create the class or namespace.
 
 
-## Preview configuration scaffold added (not deployable yet)
+## Preview configuration and shared Auth implementation
 
 A separate `cloudflare/wrangler.preview.toml` has been added on this branch. It declares the existing preview-owned `OpenFishRelay` binding and an external `OpenFishAuth` binding owned by `openfish-ai-browser-relay`. This is configuration scaffolding only: the `OpenFishAuth` class has not yet been implemented or deployed, so this file must not be used to deploy preview yet. The existing production `cloudflare/wrangler.toml` and both live Worker bindings remain unchanged.
 
@@ -104,7 +104,7 @@ A separate `cloudflare/wrangler.preview.toml` has been added on this branch. It 
 
 - Live public status requests from the current execution environment returned a plain `Forbidden` response, so initialization state for either environment has not been established.
 - Cloudflare's settings API confirms distinct Relay namespace IDs, but the preview Worker does not currently have a checked-in Wrangler configuration; its deployment/binding process must be made reproducible before automated cutover.
-- No shared-auth application code has been changed, no secret values have been read or modified, no Durable Object has been created, and no Worker has been deployed. The read-only binding inspection above is the only live Cloudflare operation performed.
+- Shared-auth application code has been added to the feature branch and CI passes on the latest validated commit. No secret values have been read or modified, no Durable Object has been created in Cloudflare, and no Worker has been deployed.
 
 - The checked-in CI workflow runs `npm run check`, `npm test`, and a Wrangler dry-run for `cloudflare/wrangler.toml` on PRs. The production deploy workflows are gated by release-marker files on `main`; merging this draft PR alone does not publish production. No preview deployment workflow or preview Wrangler configuration was found in the repository tree, so preview deployment must be explicitly added and verified before any preview cutover.
 - Live Worker settings were inspected read-only; no secret values were retrieved, changed, or exposed. No live Worker, namespace, account, or password was modified during this verification.
@@ -123,3 +123,11 @@ The feature branch now contains the first executable split:
 - Missing shared Auth binding returns an error and does not fall back to local identity.
 
 This is an implementation checkpoint, not a migration or deployment approval. Existing production and preview identity records have not been reconciled or moved. Before any deployment, complete CI, inspect the Auth/Vault bridge end-to-end, back up both Vaults, and run a server-side identity compatibility preflight. Do not deploy the preview binding until the production-owned Auth class exists in production.
+
+
+## Current verification checkpoint (2026-12-02)
+
+- Latest validated CI run: `46815306091`, all jobs and steps successful, including `npm run check`, `npm test`, Playwright Chromium installation, diagnostics, container image build, and Worker dry-run.
+- The latest branch tests now additionally exercise one shared Auth session against two separate Relay contexts, distinct Vault encryption keys and Relay tokens, cross-token rejection, and global session revocation after password change.
+- The identity migration preflight is still a blocker. Existing `auth:user` records remain in the two legacy Relay stores. No fingerprint, password verifier, or session has been moved. A safe server-to-server preflight and backup/rollback sequence must be implemented and verified before deployment.
+- The previous sections describing the initial design remain historical context; the implementation checkpoint above supersedes any earlier statement that no shared-auth code exists.
