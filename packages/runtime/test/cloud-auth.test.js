@@ -251,3 +251,30 @@ test("vault backup exports ciphertext only and restores atomically after passphr
   const oversized = await handleAuthVaultRoute(request("/auth/vault/backup", { method: "POST", cookie, body: { action: "restore", passphrase, backup: { ...envelope, data: "A".repeat(110000) } } }), ctx, env);
   assert.equal(oversized.status, 400);
 });
+
+
+test("shared administrator bootstrap does not require or receive a local Vault key", async () => {
+  const ctx = makeContext();
+  const sharedEnv = { OPENFISH_BOOTSTRAP_SECRET: env.OPENFISH_BOOTSTRAP_SECRET };
+  const response = await handleAuthVaultRoute(request("/auth/bootstrap", {
+    method: "POST",
+    body: { bootstrapSecret: env.OPENFISH_BOOTSTRAP_SECRET, username: "shared-owner", password: "shared-owner-password-long-enough" }
+  }), ctx, sharedEnv);
+  assert.equal(response.status, 201);
+  assert.equal(ctx.values.has("vault:encrypted"), false);
+});
+
+test("environment-local Vault routes accept only a session validated by the shared Auth service", async () => {
+  const ctx = makeContext();
+  const options = {
+    getSession: async () => ({ record: { username: "shared-owner", role: "owner" } })
+  };
+  const vault = await handleAuthVaultRoute(request("/auth/vault", { method: "GET" }), ctx, env, options);
+  assert.equal(vault.status, 200);
+  const credentials = await handleAuthVaultRoute(request("/auth/credentials", { method: "POST" }), ctx, env, options);
+  assert.equal(credentials.status, 200);
+  const denied = await handleAuthVaultRoute(request("/auth/vault", { method: "GET" }), ctx, env, {
+    getSession: async () => null
+  });
+  assert.equal(denied.status, 401);
+});
