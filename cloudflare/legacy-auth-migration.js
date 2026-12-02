@@ -130,6 +130,9 @@ export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, sour
     await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "imported", at: new Date().toISOString() });
     return { status: "imported", imported: true, username: normalized.username };
   });
+  // Conflicts and rejected imports are final safe outcomes; only successful
+  // imports need the post-transaction persistence check.
+  if (!["imported", "already_imported", "already_present_matching", "restored_matching_legacy"].includes(migrationResult.status)) return migrationResult;
   // Verify the durable write through the DO storage API after the transaction
   // has committed. Never report a successful import if the owner record is absent.
   const storedAdmin = await ctx.storage.get("auth:user");
