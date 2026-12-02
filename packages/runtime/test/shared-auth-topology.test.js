@@ -12,7 +12,7 @@ test("preview config keeps Relay local and points Auth only at production owner"
   assert.match(preview, /name = "openfish-browser-preview"/);
   assert.match(preview, /name = "OPENFISH_RELAY"\s+class_name = "OpenFishRelay"/);
   assert.match(preview, /name = "OPENFISH_AUTH"\s+class_name = "OpenFishAuth"\s+script_name = "openfish-ai-browser-relay"/);
-  assert.doesNotMatch(production, /OPENFISH_AUTH/);
+  assert.match(production, /name = "OPENFISH_AUTH"\s+class_name = "OpenFishAuth"/);
   assert.match(production, /name = "OPENFISH_RELAY"\s+class_name = "OpenFishRelay"/);
   assert.doesNotMatch(preview, /OPENFISH_VAULT_KEY\s*=/);
 });
@@ -29,12 +29,12 @@ test("shared Auth owns identity while Relay keeps each environment vault local",
   const preview = await readFile(previewPath, "utf8");
   const worker = await readFile(new URL("../../../cloudflare/worker.js", import.meta.url), "utf8");
   const authVault = await readFile(new URL("../../../cloudflare/auth-vault.js", import.meta.url), "utf8");
-  assert.match(production, /tag = "v2"\\s+new_sqlite_classes = \\["OpenFishAuth"\\]/);
-  assert.match(preview, /name = "OPENFISH_AUTH"\\s+class_name = "OpenFishAuth"\\s+script_name = "openfish-ai-browser-relay"/);
+  assert.match(production, /tag = "v2"\s+new_sqlite_classes = \["OpenFishAuth"\]/);
+  assert.match(preview, /name = "OPENFISH_AUTH"\s+class_name = "OpenFishAuth"\s+script_name = "openfish-ai-browser-relay"/);
   assert.match(worker, /export class OpenFishAuth/);
   assert.match(worker, /Shared administrator authentication is unavailable; refusing local fallback/);
-  assert.match(worker, /getByName\\("global"\\)/);
+  assert.match(worker, /getByName\("global"\)/);
   assert.doesNotMatch(worker, /x-openfish-internal-vault-key/);
-  assert.match(authVault, /options.getSession \\? await options.getSession\\(request\\)/);
-  assert.match(authVault, /if \\(!validSecret\\(env.OPENFISH_BOOTSTRAP_SECRET\\)\\)/);
+  assert.match(authVault, /options.getSession \? await options.getSession\(request\)/);
+  assert.match(authVault, /if \(!validSecret\(env.OPENFISH_BOOTSTRAP_SECRET\)\)/);
 });
