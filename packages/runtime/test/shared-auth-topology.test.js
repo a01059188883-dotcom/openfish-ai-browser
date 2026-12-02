@@ -51,3 +51,17 @@ test("shared-auth preview cutover config enables only the preview feature flag",
   assert.match(sharedPreview, /OPENFISH_SHARED_AUTH_ENABLED = "true"/);
   assert.match(production, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
 });
+
+
+test("staged preview deployment keeps production legacy routing and rolls preview back on failure", async () => {
+  const deploy = await readFile(new URL("../../../.github/workflows/deploy-shared-auth-preview.yml", import.meta.url), "utf8");
+  assert.match(deploy, /Deploy production-owned Auth class with cutover disabled/);
+  assert.match(deploy, /Deploy preview Relay with shared Auth still disabled/);
+  assert.match(deploy, /api\/auth\/migration-preflight/);
+  assert.match(deploy, /api\/auth\/migrate-legacy/);
+  assert.match(deploy, /wrangler\.preview\.shared-auth\.toml/);
+  assert.match(deploy, /Restore preview legacy routing if staged verification fails/);
+  assert.match(deploy, /if: failure\(\)/);
+  assert.match(deploy, /OPENFISH_MIGRATION_SECRET/);
+  assert.match(deploy, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
+});
