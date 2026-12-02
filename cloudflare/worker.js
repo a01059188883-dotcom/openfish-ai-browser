@@ -124,10 +124,13 @@ export default {
       // Cloudflare Worker secrets are forwarded only over this internal
       // Worker-to-Durable-Object request, never copied from client headers.
       const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32 && env.OPENFISH_BOOTSTRAP_SECRET.length <= 4096;
+      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32 && env.OPENFISH_VAULT_KEY.length <= 4096;
       const workerRecoveryPresent = typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string" && env.OPENFISH_ADMIN_RECOVERY_SECRET.length >= 32 && env.OPENFISH_ADMIN_RECOVERY_SECRET.length <= 4096;
       headers.set("x-openfish-internal-bootstrap-present", workerBootstrapPresent ? "1" : "0");
+      headers.set("x-openfish-internal-vault-present", workerVaultPresent ? "1" : "0");
       headers.set("x-openfish-internal-recovery-present", workerRecoveryPresent ? "1" : "0");
       if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
+      if (typeof env.OPENFISH_VAULT_KEY === "string") headers.set("x-openfish-internal-vault-key", env.OPENFISH_VAULT_KEY);
       if (typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string") headers.set("x-openfish-internal-recovery-secret", env.OPENFISH_ADMIN_RECOVERY_SECRET);
       const body = ["POST", "PUT", "PATCH"].includes(request.method) ? await request.arrayBuffer() : undefined;
       const authPath = url.pathname.replace(/^\/api/, "");
