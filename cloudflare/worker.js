@@ -1,5 +1,6 @@
 import mobileAdminHtml from "./mobile-admin.html";
 import { handleAuthVaultRoute } from "./auth-vault.js";
+import { importLegacyIdentityRecord, planLegacyIdentityMigration } from "./legacy-auth-migration.js";
 import { acquire, connect } from "@cloudflare/playwright";
 
 const VERSION = "2.26.0";
@@ -70,6 +71,48 @@ export default {
         "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
       }});
     }
+    if (url.pathname === "/api/auth/migration-preflight" || url.pathname === "/api/auth/migrate-legacy") {
+      if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+      if (request.headers.get("origin") && request.headers.get("origin") !== url.origin) return json({ error: "Same-origin request required." }, 403);
+      const migrationSecret = env.OPENFISH_MIGRATION_SECRET || "";
+      if (migrationSecret.length < 32 || migrationSecret.length > 4096) return json({ error: "Server-side migration authorization is not configured." }, 503);
+      if (!env.OPENFISH_PREVIEW_RELAY || !env.OPENFISH_AUTH) return json({ error: "Production, preview, and shared Auth Durable Object bindings are all required." }, 503);
+      const readLegacy = async stub => {
+        const response = await stub.fetch(new Request("https://relay.internal/_internal/legacy-identity", {
+          method: "POST", headers: { "x-openfish-internal-migration-secret": migrationSecret }
+        }));
+        if (!response.ok) throw new Error("Legacy Relay identity read failed (" + response.status + ").");
+        return response.json();
+      };
+      let productionLegacy, previewLegacy;
+      try {
+        [productionLegacy, previewLegacy] = await Promise.all([
+          readLegacy(relayStub(env)),
+          readLegacy(env.OPENFISH_PREVIEW_RELAY.get(env.OPENFISH_PREVIEW_RELAY.idFromName("primary")))
+        ]);
+      } catch (error) {
+        return json({ error: String(error?.message || error).slice(0, 220), status: "legacy_read_failed" }, 502);
+      }
+      const plan = await planLegacyIdentityMigration(productionLegacy.admin, previewLegacy.admin);
+      const safePlan = {
+        status: plan.status,
+        automaticMigrationAllowed: plan.automaticMigrationAllowed,
+        source: plan.source || null,
+        username: plan.username || null
+      };
+      if (url.pathname.endsWith("migration-preflight")) return json(safePlan, plan.automaticMigrationAllowed ? 200 : 409);
+      if (!plan.automaticMigrationAllowed) return json(safePlan, 409);
+      if (!plan.source) return json({ ...safePlan, migrated: false, reason: "no_legacy_identity" });
+      const selected = plan.source === "preview" ? previewLegacy.admin : productionLegacy.admin;
+      const authStub = env.OPENFISH_AUTH.getByName("global");
+      const imported = await authStub.fetch(new Request("https://auth.internal/_internal/import-legacy-identity", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-openfish-internal-migration-secret": migrationSecret },
+        body: JSON.stringify({ admin: selected, fingerprint: plan.fingerprint, source: plan.source })
+      }));
+      const result = await imported.json().catch(() => ({}));
+      return json({ ...safePlan, migration: result }, imported.status);
+    }
     if (url.pathname.startsWith("/api/auth/")) {
       const publicAuthPaths = new Set(["/api/auth/bootstrap", "/api/auth/bootstrap-status", "/api/auth/recover", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/vault", "/api/auth/vault/backup", "/api/auth/password"]);
       if (!publicAuthPaths.has(url.pathname)) return json({ error: "Not found." }, 404);
@@ -81,13 +124,10 @@ export default {
       // Cloudflare Worker secrets are forwarded only over this internal
       // Worker-to-Durable-Object request, never copied from client headers.
       const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32 && env.OPENFISH_BOOTSTRAP_SECRET.length <= 4096;
-      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32 && env.OPENFISH_VAULT_KEY.length <= 4096;
       const workerRecoveryPresent = typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string" && env.OPENFISH_ADMIN_RECOVERY_SECRET.length >= 32 && env.OPENFISH_ADMIN_RECOVERY_SECRET.length <= 4096;
       headers.set("x-openfish-internal-bootstrap-present", workerBootstrapPresent ? "1" : "0");
-      headers.set("x-openfish-internal-vault-present", workerVaultPresent ? "1" : "0");
       headers.set("x-openfish-internal-recovery-present", workerRecoveryPresent ? "1" : "0");
       if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
-      if (typeof env.OPENFISH_VAULT_KEY === "string") headers.set("x-openfish-internal-vault-key", env.OPENFISH_VAULT_KEY);
       if (typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string") headers.set("x-openfish-internal-recovery-secret", env.OPENFISH_ADMIN_RECOVERY_SECRET);
       const body = ["POST", "PUT", "PATCH"].includes(request.method) ? await request.arrayBuffer() : undefined;
       const authPath = url.pathname.replace(/^\/api/, "");
@@ -338,14 +378,87 @@ export default {
   }
 };
 
+export class OpenFishAuth {
+  constructor(ctx, env) { this.ctx = ctx; this.migrationSecret = env.OPENFISH_MIGRATION_SECRET || ""; }
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/_internal/import-legacy-identity" && request.method === "POST") {
+      const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
+      const expected = this.migrationSecret;
+      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid migration payload." }, 400); }
+      try {
+        const result = await importLegacyIdentityRecord(this.ctx, body);
+        return json({ ok: true, ...result }, ["migration_conflict", "existing_admin_conflict"].includes(result.status) ? 409 : 200);
+      } catch (error) {
+        return json({ error: String(error?.message || error).slice(0, 200) }, 400);
+      }
+    }
+    const allowed = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
+    if (path === "/auth/bootstrap-status" && request.method === "GET") {
+      const valid = value => typeof value === "string" && value.length >= 32 && value.length <= 4096;
+      const bootstrap = request.headers.get("x-openfish-internal-bootstrap-secret") || "";
+      const recovery = request.headers.get("x-openfish-internal-recovery-secret") || "";
+      return json({
+        ok: true,
+        workerBootstrapBindingPresent: request.headers.get("x-openfish-internal-bootstrap-present") === "1",
+        bootstrapSecretForwarded: valid(bootstrap),
+        bootstrapSecretConfigured: valid(bootstrap),
+        bootstrapSecretState: valid(bootstrap) ? "valid" : "missing",
+        recoverySecretConfigured: valid(recovery),
+        administratorInitialized: Boolean(await this.ctx.storage.get("auth:user")),
+        checkedAt: new Date().toISOString()
+      });
+    }
+    if (!allowed.has(path)) return json({ error: "Not found." }, 404);
+    return handleAuthVaultRoute(request, this.ctx, {});
+  }
+}
+
 export class OpenFishRelay {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.pending = new Map(); this.cloudLocks = new Map(); this.maxPending = 32; this.requestTimeoutMs = 45000;
   }
   async fetch(request) {
-    const authResponse = await handleAuthVaultRoute(request, this.ctx, this.env);
-    if (authResponse) return authResponse;
     const url = new URL(request.url);
+    if (url.pathname === "/_internal/legacy-identity" && request.method === "POST") {
+      const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
+      const expected = this.env.OPENFISH_MIGRATION_SECRET || "";
+      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
+      const admin = await this.ctx.storage.get("auth:user") || null;
+      return json({ admin });
+    }
+    const identityPaths = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
+    const sharedAuthEnabled = this.env.OPENFISH_SHARED_AUTH_ENABLED === "true";
+    if (identityPaths.has(url.pathname) && sharedAuthEnabled) {
+      if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable; refusing local fallback." }, 503);
+      return this.env.OPENFISH_AUTH.getByName("global").fetch(request);
+    }
+    if (url.pathname === "/auth/bootstrap-status" && request.method === "GET" && sharedAuthEnabled) {
+      if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable." }, 503);
+      const authStatus = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/bootstrap-status", { headers: {
+        "x-openfish-internal-bootstrap-secret": request.headers.get("x-openfish-internal-bootstrap-secret") || "",
+        "x-openfish-internal-bootstrap-present": request.headers.get("x-openfish-internal-bootstrap-present") || "0",
+        "x-openfish-internal-recovery-secret": request.headers.get("x-openfish-internal-recovery-secret") || ""
+      }}));
+      const status = await authStatus.json();
+      const vaultKeyPresent = typeof this.env.OPENFISH_VAULT_KEY === "string" && this.env.OPENFISH_VAULT_KEY.length >= 32 && this.env.OPENFISH_VAULT_KEY.length <= 4096;
+      return json({ ...status, workerVaultBindingPresent: vaultKeyPresent, vaultKeyConfigured: vaultKeyPresent, vaultDataPresent: Boolean(await this.ctx.storage.get("vault:encrypted")) }, authStatus.status);
+    }
+    const localAuthOptions = sharedAuthEnabled ? {
+      getSession: async currentRequest => {
+        if (!this.env.OPENFISH_AUTH) return null;
+        const response = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/validate", {
+          method: "POST", headers: { cookie: currentRequest.headers.get("cookie") || "" }
+        }));
+        if (!response.ok) return null;
+        const result = await response.json();
+        return result.ok ? { record: { username: result.username, role: result.role } } : null;
+      }
+    } : {};
+    const localAuthResponse = await handleAuthVaultRoute(request, this.ctx, this.env, localAuthOptions);
+    if (localAuthResponse) return localAuthResponse;
     if (url.pathname.startsWith("/cloud/")) return this.withCloudSessionLock(request);
     if (url.pathname === "/connect") {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket required", { status: 426 });

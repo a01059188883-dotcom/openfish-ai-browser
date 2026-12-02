@@ -1,0 +1,26 @@
+name = "openfish-durable-object-integration"
+main = "durable-object-test-worker.js"
+compatibility_date = "2026-11-18"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "OPENFISH_AUTH"
+class_name = "TestAuth"
+
+[[durable_objects.bindings]]
+name = "RELAY_PRODUCTION"
+class_name = "TestRelayProduction"
+
+[[durable_objects.bindings]]
+name = "RELAY_PREVIEW"
+class_name = "TestRelayPreview"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TestAuth", "TestRelayProduction", "TestRelayPreview"]
+
+[vars]
+OPENFISH_TEST_MODE = "1"
+OPENFISH_SHARED_AUTH_ENABLED = "true"
+OPENFISH_MIGRATION_SECRET = "integration-migration-secret-at-least-32-characters"
+OPENFISH_VAULT_KEY = "integration-vault-key-at-least-32-characters-long"

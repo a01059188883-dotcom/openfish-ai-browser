@@ -15,9 +15,24 @@ run_worker_first = true
 name = "OPENFISH_RELAY"
 class_name = "OpenFishRelay"
 
+[[durable_objects.bindings]]
+name = "OPENFISH_AUTH"
+class_name = "OpenFishAuth"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["OpenFishRelay"]
 
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["OpenFishAuth"]
+
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+OPENFISH_SHARED_AUTH_ENABLED = "false"
+
+# Server-side comparison reads the preview-owned legacy identity without exposing it to the browser.
+[[durable_objects.bindings]]
+name = "OPENFISH_PREVIEW_RELAY"
+class_name = "OpenFishRelay"
+script_name = "openfish-browser-preview"

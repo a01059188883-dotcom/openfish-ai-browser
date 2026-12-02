@@ -1,0 +1,28 @@
+name = "openfish-browser-preview"
+main = "worker.js"
+compatibility_date = "2026-11-18"
+compatibility_flags = ["nodejs_compat"]
+
+[browser]
+binding = "BROWSER"
+
+[assets]
+directory = "../public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Keep preview browser/runtime state in its existing preview-owned namespace.
+[[durable_objects.bindings]]
+name = "OPENFISH_RELAY"
+class_name = "OpenFishRelay"
+
+# Shared identity only. This class is owned by the production Worker.
+# Do not route Vault, browser task, websocket, or Relay-token state here.
+[[durable_objects.bindings]]
+name = "OPENFISH_AUTH"
+class_name = "OpenFishAuth"
+script_name = "openfish-ai-browser-relay"
+
+[vars]
+OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+OPENFISH_SHARED_AUTH_ENABLED = "false"
