@@ -29,3 +29,9 @@ new_sqlite_classes = ["OpenFishAuth"]
 
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+
+# Server-side comparison reads the preview-owned legacy identity without exposing it to the browser.
+[[durable_objects.bindings]]
+name = "OPENFISH_PREVIEW_RELAY"
+class_name = "OpenFishRelay"
+script_name = "openfish-browser-preview"
