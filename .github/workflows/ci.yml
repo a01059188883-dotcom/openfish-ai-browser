@@ -23,3 +23,6 @@ jobs:
         run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.toml
       - name: Validate preview Worker bundle without deploying
         run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.preview.toml
+
+      - name: Validate preview shared-auth cutover bundle without deploying
+        run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.preview.shared-auth.toml
