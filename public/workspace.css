@@ -70,7 +70,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   .top{
     height:auto;
     min-height:calc(62px + env(safe-area-inset-top));
-    padding:calc(env(safe-area-inset-top) + 8px) 13px 9px;
+    padding:calc(env(safe-area-inset-top) + 14px) 13px 9px;
     flex-wrap:wrap;
     row-gap:8px;
     align-content:center;
@@ -92,5 +92,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     white-space:nowrap;
     touch-action:manipulation;
   }
-  .shell{padding-top:14px}
+  .shell{padding-top:18px}
 }
