@@ -66,7 +66,7 @@ export default {
       const response = await authStub(env).fetch(new Request("https://auth.test/auth/login", {
         method: "POST", headers: { "content-type": "application/json", origin: "https://auth.test" }, body
       }));
-      return new Response(response.body, { status: response.status, headers: response.headers });
+      return response;
     }
     if (url.pathname === "/password" && request.method === "POST") {
       const body = await request.text();
