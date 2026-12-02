@@ -64,14 +64,14 @@ export default {
     if (url.pathname === "/login" && request.method === "POST") {
       const body = await request.text();
       const response = await authStub(env).fetch(new Request("https://auth.test/auth/login", {
-        method: "POST", headers: { "content-type": "application/json" }, body
+        method: "POST", headers: { "content-type": "application/json", origin: "https://auth.test" }, body
       }));
       return new Response(response.body, { status: response.status, headers: response.headers });
     }
     if (url.pathname === "/password" && request.method === "POST") {
       const body = await request.text();
       return authStub(env).fetch(new Request("https://auth.test/auth/password", {
-        method: "PUT", headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json" }, body
+        method: "PUT", headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json", origin: "https://auth.test" }, body
       }));
     }
     if (url.pathname === "/validate" && request.method === "POST") {
@@ -83,7 +83,7 @@ export default {
       const target = url.pathname.endsWith("/preview") ? preview : prod;
       return target.fetch(new Request("https://relay.test/auth/vault", {
         method: request.method,
-        headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json" },
+        headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json", origin: "https://relay.test" },
         body: request.method === "PUT" ? await request.text() : undefined
       }));
     }
