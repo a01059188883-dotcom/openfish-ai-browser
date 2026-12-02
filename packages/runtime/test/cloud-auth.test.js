@@ -278,3 +278,68 @@ test("environment-local Vault routes accept only a session validated by the shar
   });
   assert.equal(denied.status, 401);
 });
+
+
+test("one shared administrator session authorizes two isolated Relay Vaults and password change revokes it globally", async () => {
+  const authCtx = makeContext();
+  const oldPassword = "shared-admin-password-for-cross-environment-test";
+  const bootstrap = await handleAuthVaultRoute(request("/auth/bootstrap", {
+    method: "POST",
+    body: { bootstrapSecret: env.OPENFISH_BOOTSTRAP_SECRET, username: "shared-owner", password: oldPassword }
+  }), authCtx, { OPENFISH_BOOTSTRAP_SECRET: env.OPENFISH_BOOTSTRAP_SECRET });
+  assert.equal(bootstrap.status, 201);
+  const login = await handleAuthVaultRoute(request("/auth/login", {
+    method: "POST", body: { username: "shared-owner", password: oldPassword }
+  }), authCtx, {});
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+
+  const previewRelay = makeContext();
+  const productionRelay = makeContext();
+  const previewEnv = { OPENFISH_VAULT_KEY: "preview-vault-key-that-is-at-least-32-characters-long" };
+  const productionEnv = { OPENFISH_VAULT_KEY: "production-vault-key-that-is-at-least-32-characters-long" };
+  const sharedSession = async currentRequest => {
+    const response = await handleAuthVaultRoute(request("/auth/validate", {
+      method: "POST", cookie: currentRequest.headers.get("cookie") || "", originHeader: null
+    }), authCtx, {});
+    const result = await response.json();
+    return result.ok ? { record: { username: result.username, role: result.role } } : null;
+  };
+  const previewOptions = { getSession: sharedSession };
+  const productionOptions = { getSession: sharedSession };
+
+  const previewSave = await handleAuthVaultRoute(request("/auth/vault", {
+    method: "PUT", cookie, body: { secrets: { OPENFISH_RELAY_TOKEN: "preview-relay-token-that-is-over-32-characters-long" } }
+  }), previewRelay, previewEnv, previewOptions);
+  const productionSave = await handleAuthVaultRoute(request("/auth/vault", {
+    method: "PUT", cookie, body: { secrets: { OPENFISH_RELAY_TOKEN: "production-relay-token-that-is-over-32-characters-long" } }
+  }), productionRelay, productionEnv, productionOptions);
+  assert.equal(previewSave.status, 200);
+  assert.equal(productionSave.status, 200);
+
+  const previewCredentials = await handleAuthVaultRoute(request("/auth/credentials", { method: "POST", cookie }), previewRelay, previewEnv, previewOptions);
+  const productionCredentials = await handleAuthVaultRoute(request("/auth/credentials", { method: "POST", cookie }), productionRelay, productionEnv, productionOptions);
+  assert.equal((await previewCredentials.json()).secrets.OPENFISH_RELAY_TOKEN, "preview-relay-token-that-is-over-32-characters-long");
+  assert.equal((await productionCredentials.json()).secrets.OPENFISH_RELAY_TOKEN, "production-relay-token-that-is-over-32-characters-long");
+
+  const previewRejectsProductionToken = await handleAuthVaultRoute(request("/auth/relay-verify", {
+    method: "POST", authorization: "Bearer production-relay-token-that-is-over-32-characters-long"
+  }), previewRelay, previewEnv);
+  const productionRejectsPreviewToken = await handleAuthVaultRoute(request("/auth/relay-verify", {
+    method: "POST", authorization: "Bearer preview-relay-token-that-is-over-32-characters-long"
+  }), productionRelay, productionEnv);
+  assert.equal(previewRejectsProductionToken.status, 401);
+  assert.equal(productionRejectsPreviewToken.status, 401);
+
+  const passwordChange = await handleAuthVaultRoute(request("/auth/password", {
+    method: "PUT", cookie, body: { currentPassword: oldPassword, newPassword: "new-shared-admin-password-for-cross-environment-test" }
+  }), authCtx, {});
+  assert.equal(passwordChange.status, 200);
+  const oldSessionPreview = await handleAuthVaultRoute(request("/auth/credentials", { method: "POST", cookie }), previewRelay, previewEnv, previewOptions);
+  const oldSessionProduction = await handleAuthVaultRoute(request("/auth/credentials", { method: "POST", cookie }), productionRelay, productionEnv, productionOptions);
+  assert.equal(oldSessionPreview.status, 401);
+  assert.equal(oldSessionProduction.status, 401);
+  assert.equal(previewRelay.values.has("vault:encrypted"), true);
+  assert.equal(productionRelay.values.has("vault:encrypted"), true);
+  assert.notDeepEqual(previewRelay.values.get("vault:encrypted"), productionRelay.values.get("vault:encrypted"));
+});
