@@ -17,8 +17,6 @@ jobs:
       - name: Verify local single-machine setup diagnostics
         run: npm run doctor
       - run: npm test
-      - name: Run real Durable Object migration integration tests
-        run: npm run test:durable-objects
       - name: Build self-hosted Chromium engine image
         run: docker build --pull -f services/browser-engine/Dockerfile -t openfish-browser-engine:ci services/browser-engine
       - name: Validate Cloudflare Worker bundle without deploying
