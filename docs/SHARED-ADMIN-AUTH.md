@@ -1,0 +1,86 @@
+# Shared administrator authentication design
+
+Status: implementation plan; not deployed.
+
+## Goal
+
+Use one administrator username, password, and session store for the preview and production OpenFish Workers while keeping each environment's Relay Durable Object, encrypted Vault, browser tasks, and Relay token independent.
+
+## Verified current topology
+
+- Production Worker: `openfish-ai-browser-relay`.
+- Preview Worker: `openfish-browser-preview`.
+- Production `OPENFISH_RELAY` Durable Object namespace: `b05a70b4b3964ad2afc8bc53c0732064`.
+- Preview `OPENFISH_RELAY` Durable Object namespace: `3681e7b266184005b9cb5114db0704b4`.
+- Both namespaces use the `OpenFishRelay` class, but are distinct namespaces.
+- `cloudflare/auth-vault.js` currently stores `auth:user`, `session:*`, rate-limit records, recovery state, audit events, and `vault:encrypted` in the same DO storage.
+- The `__Host-openfish_session` cookie is host-only (no Domain attribute), so each Worker hostname retains its own browser cookie while the opaque session token can be validated by a common Auth DO.
+- Production release workflows are marker-gated; ordinary pushes do not deploy production.
+
+## Target topology
+
+1. Add a dedicated `OpenFishAuth` Durable Object class, owned by the production Worker.
+2. Create exactly one `OPENFISH_AUTH` namespace for that class.
+3. Bind the production Worker to that namespace as a local DO binding.
+4. Bind the preview Worker to the same namespace through a cross-script Durable Object binding (the production script as owner), while leaving its `OPENFISH_RELAY` binding untouched.
+5. Route administrator identity operations to `OpenFishAuth`: bootstrap, login, logout, current-session lookup, session validation, password change, recovery, login throttling, recovery throttling, and identity audit records.
+6. Keep environment-specific Vault operations in each environment's existing `OpenFishRelay` storage: vault read/write, encrypted backup/restore, credentials retrieval, and Relay-token verification.
+7. Make each environment's Worker authenticate a shared session through `OPENFISH_AUTH`, then invoke its own Relay DO for Vault operations. Never send Vault encryption keys or Vault contents to the shared Auth DO.
+8. Do not use a shared `OPENFISH_RELAY` namespace. Do not merge browser sessions, task state, WebSockets, Relay tokens, or provider API keys.
+
+## Required code boundaries
+
+- Split the current combined `handleAuthVaultRoute(request, ctx, env)` responsibilities into identity operations and local Vault operations.
+- The shared Auth DO must not implement or receive `readVault`, `writeVault`, `OPENFISH_VAULT_KEY`, or provider credentials.
+- Local Relay DO requests for `/auth/credentials`, `/auth/relay-verify`, `/auth/vault`, and `/auth/vault/backup` must validate the session against the shared Auth DO before accessing local storage.
+- Internal DO-to-DO calls must be authenticated by binding-level trust and a narrow internal route contract; do not trust client-supplied identity headers.
+- Preserve CSRF same-origin checks on state-changing browser requests.
+- Preserve the `__Host-` cookie attributes and do not add a Domain attribute.
+- Shared password change/recovery must revoke sessions globally.
+
+## Safe migration rules
+
+The two current Relay namespaces may contain different administrator records. No environment may be silently selected as authoritative.
+
+Before enabling shared authentication:
+
+1. Take and retain independent backups of both environments' Vaults using the existing encrypted backup flow.
+2. Read a safe, authenticated migration status from each existing Relay DO. It may report only whether `auth:user` exists and a one-way fingerprint of the serialized identity record; never expose the password hash, salt, recovery secret, or Vault material to a browser.
+3. If neither environment has an administrator, allow one-time bootstrap in the shared Auth DO after both environments are verified ready.
+4. If exactly one environment has an administrator, migrate that exact password verifier record through a server-to-server, one-time, authenticated operation. Do not reset the password or expose the verifier to the browser.
+5. If both have administrator records, migrate only if the records are byte-for-byte equivalent after canonical serialization. If they differ, stop and require an explicit account reconciliation process; do not overwrite either record.
+6. Do not migrate old sessions. Require a fresh login after cutover; this avoids importing potentially stale or environment-specific sessions.
+7. Preserve the old identity records read-only during a rollback window. Do not delete old records as part of cutover.
+8. After the rollback window, remove the legacy identity path only in a separately tested release.
+
+If the two legacy records cannot be safely inspected or proven equivalent, keep the current login path active and do not activate shared-auth routing.
+
+## Test matrix required before preview deployment
+
+- Shared bootstrap succeeds once; second bootstrap returns conflict.
+- Login on preview is accepted by production and vice versa using the same shared cookie token.
+- Password change from either hostname revokes sessions on both hostnames.
+- Logout revokes the shared session.
+- Login and recovery rate limits are shared.
+- Preview Vault writes are visible only in preview; production Vault writes are visible only in production.
+- Preview Relay token is rejected by production and production Relay token is rejected by preview.
+- Browser tasks, active WebSockets, and Relay state remain isolated.
+- Missing Auth binding fails closed for cloud/admin routes and does not fall back to local legacy identity after cutover.
+- CSRF, cookie, encrypted backup/restore, and existing cloud-auth tests continue to pass.
+
+## Deployment sequence
+
+1. Implement and test the split identity/Vault service locally.
+2. Deploy the Auth DO class and production namespace without changing either Worker's live routing.
+3. Configure both Workers with the same Auth namespace binding; keep their existing Relay namespace IDs unchanged.
+4. Run the migration preflight against both legacy Relay DOs. Abort on unknown status, conflicting fingerprints, missing bindings, or failed Vault backup verification.
+5. Cut over preview first and run the full cross-environment test matrix.
+6. Cut over production only after preview passes.
+7. Verify both public endpoints and confirm the two Relay namespace IDs remain unchanged.
+8. Keep rollback possible by retaining legacy records and the previous Worker deployments until acceptance.
+
+## Current blockers / not yet done
+
+- Live public status requests from the current execution environment returned a plain `Forbidden` response, so initialization state for either environment has not been established.
+- Cloudflare's settings API confirms distinct Relay namespace IDs, but the preview Worker does not currently have a checked-in Wrangler configuration; its deployment/binding process must be made reproducible before automated cutover.
+- No code has been changed, no secrets have been read or modified, no Durable Object has been created, and no Worker has been deployed by this design document.
