@@ -161,6 +161,13 @@ function publicVault(secrets) {
   ]));
 }
 
+export async function readLegacyMigration(ctx, env) {
+  const admin = await ctx.storage.get("auth:user") || null;
+  const encrypted = await ctx.storage.get("vault:encrypted");
+  const vaultSecrets = encrypted ? await readVault(ctx, env) : null;
+  return { admin, vaultSecrets };
+}
+
 export async function validateCloudSession(ctx, request) {
   const found = await sessionRecord(ctx, request);
   return found ? { ok: true, username: found.record.username } : { ok: false };
@@ -239,9 +246,9 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     const legacy = body.legacy;
     if (!["production", "preview"].includes(source) || !legacy || typeof legacy !== "object") return json({ error: "Invalid migration source or payload." }, 400);
     const user = legacy.admin;
-    const vault = legacy.vault;
+    const vaultSecrets = legacy.vaultSecrets;
     if (user && (typeof user.username !== "string" || typeof user.salt !== "string" || typeof user.passwordHash !== "string" || !Number.isInteger(user.iterations) || user.iterations < 1 || user.iterations > PASSWORD_ITERATIONS || user.role !== "owner")) return json({ error: "Legacy administrator record is invalid." }, 400);
-    if (vault && (typeof vault.iv !== "string" || typeof vault.data !== "string" || !Number.isFinite(vault.updatedAt))) return json({ error: "Legacy encrypted vault record is invalid." }, 400);
+    if (vaultSecrets !== null && vaultSecrets !== undefined && !validVaultPayload(vaultSecrets)) return json({ error: "Legacy vault contents are invalid." }, 400);
     const marker = "migration:legacy:" + source;
     const previous = await ctx.storage.get(marker);
     if (previous) return json({ ok: true, repeated: true, source, administrator: previous.administrator, vault: previous.vault });
@@ -253,7 +260,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       let administrator = existingAdmin ? "preserved-existing" : "not-present";
       let vaultResult = existingVault ? "preserved-existing" : "not-present";
       if (!existingAdmin && user) { await tx.put("auth:user", user); administrator = "imported"; }
-      if (!existingVault && vault) { await tx.put("vault:encrypted", vault); vaultResult = "imported-encrypted"; }
+      if (!existingVault && vaultSecrets) { await writeVault(ctx, env, vaultSecrets); vaultResult = "imported-and-reencrypted"; }
       await tx.put(marker, { source, at: new Date().toISOString(), administrator, vault: vaultResult });
       return { repeated: false, administrator, vault: vaultResult };
     });
