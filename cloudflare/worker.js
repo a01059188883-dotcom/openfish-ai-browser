@@ -81,13 +81,10 @@ export default {
       // Cloudflare Worker secrets are forwarded only over this internal
       // Worker-to-Durable-Object request, never copied from client headers.
       const workerBootstrapPresent = typeof env.OPENFISH_BOOTSTRAP_SECRET === "string" && env.OPENFISH_BOOTSTRAP_SECRET.length >= 32 && env.OPENFISH_BOOTSTRAP_SECRET.length <= 4096;
-      const workerVaultPresent = typeof env.OPENFISH_VAULT_KEY === "string" && env.OPENFISH_VAULT_KEY.length >= 32 && env.OPENFISH_VAULT_KEY.length <= 4096;
       const workerRecoveryPresent = typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string" && env.OPENFISH_ADMIN_RECOVERY_SECRET.length >= 32 && env.OPENFISH_ADMIN_RECOVERY_SECRET.length <= 4096;
       headers.set("x-openfish-internal-bootstrap-present", workerBootstrapPresent ? "1" : "0");
-      headers.set("x-openfish-internal-vault-present", workerVaultPresent ? "1" : "0");
       headers.set("x-openfish-internal-recovery-present", workerRecoveryPresent ? "1" : "0");
       if (typeof env.OPENFISH_BOOTSTRAP_SECRET === "string") headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET);
-      if (typeof env.OPENFISH_VAULT_KEY === "string") headers.set("x-openfish-internal-vault-key", env.OPENFISH_VAULT_KEY);
       if (typeof env.OPENFISH_ADMIN_RECOVERY_SECRET === "string") headers.set("x-openfish-internal-recovery-secret", env.OPENFISH_ADMIN_RECOVERY_SECRET);
       const body = ["POST", "PUT", "PATCH"].includes(request.method) ? await request.arrayBuffer() : undefined;
       const authPath = url.pathname.replace(/^\/api/, "");
@@ -338,13 +335,65 @@ export default {
   }
 };
 
+export class OpenFishAuth {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    const allowed = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
+    if (path === "/auth/bootstrap-status" && request.method === "GET") {
+      const valid = value => typeof value === "string" && value.length >= 32 && value.length <= 4096;
+      const bootstrap = request.headers.get("x-openfish-internal-bootstrap-secret") || "";
+      const recovery = request.headers.get("x-openfish-internal-recovery-secret") || "";
+      return json({
+        ok: true,
+        workerBootstrapBindingPresent: request.headers.get("x-openfish-internal-bootstrap-present") === "1",
+        bootstrapSecretForwarded: valid(bootstrap),
+        bootstrapSecretConfigured: valid(bootstrap),
+        bootstrapSecretState: valid(bootstrap) ? "valid" : "missing",
+        recoverySecretConfigured: valid(recovery),
+        administratorInitialized: Boolean(await this.ctx.storage.get("auth:user")),
+        checkedAt: new Date().toISOString()
+      });
+    }
+    if (!allowed.has(path)) return json({ error: "Not found." }, 404);
+    return handleAuthVaultRoute(request, this.ctx, this.env);
+  }
+}
+
 export class OpenFishRelay {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.pending = new Map(); this.cloudLocks = new Map(); this.maxPending = 32; this.requestTimeoutMs = 45000;
   }
   async fetch(request) {
-    const authResponse = await handleAuthVaultRoute(request, this.ctx, this.env);
-    if (authResponse) return authResponse;
+    const url = new URL(request.url);
+    const identityPaths = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
+    if (identityPaths.has(url.pathname)) {
+      if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable; refusing local fallback." }, 503);
+      return this.env.OPENFISH_AUTH.getByName("global").fetch(request);
+    }
+    if (url.pathname === "/auth/bootstrap-status" && request.method === "GET") {
+      if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable." }, 503);
+      const authStatus = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/bootstrap-status", { headers: {
+        "x-openfish-internal-bootstrap-secret": request.headers.get("x-openfish-internal-bootstrap-secret") || "",
+        "x-openfish-internal-bootstrap-present": request.headers.get("x-openfish-internal-bootstrap-present") || "0",
+        "x-openfish-internal-recovery-secret": request.headers.get("x-openfish-internal-recovery-secret") || ""
+      }}));
+      const status = await authStatus.json();
+      const vaultKeyPresent = typeof this.env.OPENFISH_VAULT_KEY === "string" && this.env.OPENFISH_VAULT_KEY.length >= 32 && this.env.OPENFISH_VAULT_KEY.length <= 4096;
+      return json({ ...status, workerVaultBindingPresent: vaultKeyPresent, vaultKeyConfigured: vaultKeyPresent, vaultDataPresent: Boolean(await this.ctx.storage.get("vault:encrypted")) }, authStatus.status);
+    }
+    const localAuthResponse = await handleAuthVaultRoute(request, this.ctx, this.env, {
+      getSession: async currentRequest => {
+        if (!this.env.OPENFISH_AUTH) return null;
+        const response = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/validate", {
+          method: "POST", headers: { cookie: currentRequest.headers.get("cookie") || "" }
+        }));
+        if (!response.ok) return null;
+        const result = await response.json();
+        return result.ok ? { record: { username: result.username, role: result.role } } : null;
+      }
+    });
+    if (localAuthResponse) return localAuthResponse;
     const url = new URL(request.url);
     if (url.pathname.startsWith("/cloud/")) return this.withCloudSessionLock(request);
     if (url.pathname === "/connect") {
