@@ -109,3 +109,17 @@ A separate `cloudflare/wrangler.preview.toml` has been added on this branch. It 
 - The checked-in CI workflow runs `npm run check`, `npm test`, and a Wrangler dry-run for `cloudflare/wrangler.toml` on PRs. The production deploy workflows are gated by release-marker files on `main`; merging this draft PR alone does not publish production. No preview deployment workflow or preview Wrangler configuration was found in the repository tree, so preview deployment must be explicitly added and verified before any preview cutover.
 - Live Worker settings were inspected read-only; no secret values were retrieved, changed, or exposed. No live Worker, namespace, account, or password was modified during this verification.
 
+
+
+## Implemented branch wiring (not deployed)
+
+The feature branch now contains the first executable split:
+
+- `OpenFishAuth` owns bootstrap, login, logout, session validation, password change, recovery, rate limits, and identity audit records.
+- Production owns the `OPENFISH_AUTH` Durable Object class under migration tag `v2`; the existing `OpenFishRelay` `v1` migration remains unchanged.
+- Preview binds `OPENFISH_AUTH` to the production script with `script_name = "openfish-ai-browser-relay"`, while retaining its own `OPENFISH_RELAY` namespace.
+- Local Relay Vault routes validate the browser cookie against the shared Auth DO, then read/write only that Relay instance's encrypted Vault.
+- The shared Auth handler is passed a deliberately empty environment object; bootstrap/recovery authorization is forwarded as internal Worker-generated request headers. It is not passed the local Vault encryption key.
+- Missing shared Auth binding returns an error and does not fall back to local identity.
+
+This is an implementation checkpoint, not a migration or deployment approval. Existing production and preview identity records have not been reconciled or moved. Before any deployment, complete CI, inspect the Auth/Vault bridge end-to-end, back up both Vaults, and run a server-side identity compatibility preflight. Do not deploy the preview binding until the production-owned Auth class exists in production.
