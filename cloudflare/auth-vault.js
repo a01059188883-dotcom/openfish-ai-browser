@@ -465,3 +465,13 @@ export async function handleAuthVaultRoute(request, ctx, env) {
 
   return json({ error: "Not found." }, 404);
 }
+
+
+// Shared authentication Durable Object. Both production and preview Workers
+// bind this class to the same namespace so sessions and administrator identity
+// are consistent across environments. Relay DOs remain separate for browser
+// sessions and WebSocket agents.
+export class OpenFishAuth {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) { return handleAuthVaultRoute(request, this.ctx, this.env); }
+}
