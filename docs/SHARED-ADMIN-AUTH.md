@@ -134,3 +134,28 @@ This is an implementation checkpoint, not a migration or deployment approval. Ex
 
 
 The CI workflow now dry-runs both `cloudflare/wrangler.toml` and `cloudflare/wrangler.preview.toml`. This validates the external Durable Object binding syntax without deploying either Worker.
+
+## Implemented server-side legacy identity migration
+
+The migration code is implemented on the follow-up branch and is intentionally separate from Vault migration:
+
+- The production Worker reads the production Relay DO and the preview Relay DO through `OPENFISH_RELAY` and the cross-script `OPENFISH_PREVIEW_RELAY` binding.
+- Each Relay DO exposes only an internal `/_internal/legacy-identity` response. The route requires `OPENFISH_MIGRATION_SECRET` and returns the old `auth:user` record only to the calling Worker. It does not return sessions, Vault data, password material to browser routes, or recovery state.
+- The Worker computes a one-way fingerprint for both records. Matching records or a single existing record can be imported; differing or malformed records stop with a conflict and no write.
+- The Worker sends the selected record directly to `OpenFishAuth` over its Durable Object binding. The Auth DO independently validates the migration authorization and recomputes the fingerprint before writing.
+- The Auth DO performs the existing-admin check, credential write, and migration marker write in one storage transaction. An existing administrator is never overwritten. Repeating the same import returns `already_imported`; a different fingerprint after a previous import returns `migration_conflict`.
+- Legacy records remain in their original Relay DOs for rollback. No sessions are imported; users log in again after cutover.
+- The preview and production Vaults remain environment-local. Their encryption keys, provider credentials, Relay tokens, and encrypted backups are not copied into the shared Auth DO.
+
+### Operator sequence
+
+1. Configure the same randomly generated `OPENFISH_MIGRATION_SECRET` (at least 32 characters) on the production Worker and preview Worker. Do not put it in browser settings or frontend configuration.
+2. Keep the new Auth binding deployed but do not enable shared-auth routing until the migration preflight is clear.
+3. Send a same-origin `POST /api/auth/migration-preflight` to the production Worker. It returns only the comparison status, source and username, never the password salt or hash.
+4. Continue only for `matching_legacy_identity`, `single_legacy_identity`, or `no_legacy_identity`. Stop for `identity_conflict`, `invalid_legacy_record`, or `legacy_read_failed`.
+5. For one or matching records, send same-origin `POST /api/auth/migrate-legacy` to the production Worker. The server performs the import; no credentials are supplied by the browser.
+6. Verify the Auth DO status and log in on preview and production before enabling both environments' shared-auth routing.
+
+### Durable Object integration coverage
+
+`packages/runtime/test/durable-object.integration.test.js` launches a local Wrangler/Miniflare Worker with real SQLite-backed Durable Objects. It exercises both independent legacy Relay namespaces, service-side identity reads, conflict rejection, one-time import, repeat import, shared login/session validation, local Vault isolation, Relay-token isolation, and global session revocation after password change. The integration test is part of `npm test`; it does not deploy or contact Cloudflare production.
