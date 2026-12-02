@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [[durable_objects.bindings]]
 name = "OPENFISH_AUTH"
-class_name = "OpenFishAuth"
+class_name = "TestAuth"
 
 [[durable_objects.bindings]]
 name = "RELAY_PRODUCTION"
@@ -17,7 +17,7 @@ class_name = "TestRelayPreview"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["OpenFishAuth", "TestRelayProduction", "TestRelayPreview"]
+new_sqlite_classes = ["TestAuth", "TestRelayProduction", "TestRelayPreview"]
 
 [vars]
 OPENFISH_TEST_MODE = "1"
