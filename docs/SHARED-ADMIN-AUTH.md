@@ -156,6 +156,7 @@ The migration code is implemented on the follow-up branch and is intentionally s
 5. For one or matching records, send same-origin `POST /api/auth/migrate-legacy` to the production Worker. The server performs the import; no credentials are supplied by the browser.
 6. Enable shared-auth routing on preview only, then verify preview login, password change, local Vault access and Relay-token isolation. Keep production on legacy mode during this preview acceptance.
 7. Enable shared-auth routing on production only after preview acceptance passes. Retain legacy records and prior Worker deployments for rollback.
+8. After both environments verify the imported administrator and shared login, remove `OPENFISH_MIGRATION_SECRET` from both Worker scripts. This disables the migration endpoints; keep the per-source migration marker and legacy records during the rollback window.
 
 ### Durable Object integration coverage
 
