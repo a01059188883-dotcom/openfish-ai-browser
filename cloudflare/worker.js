@@ -430,11 +430,12 @@ export class OpenFishRelay {
       return json({ admin });
     }
     const identityPaths = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
-    if (identityPaths.has(url.pathname)) {
+    const sharedAuthEnabled = this.env.OPENFISH_SHARED_AUTH_ENABLED === "true";
+    if (identityPaths.has(url.pathname) && sharedAuthEnabled) {
       if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable; refusing local fallback." }, 503);
       return this.env.OPENFISH_AUTH.getByName("global").fetch(request);
     }
-    if (url.pathname === "/auth/bootstrap-status" && request.method === "GET") {
+    if (url.pathname === "/auth/bootstrap-status" && request.method === "GET" && sharedAuthEnabled) {
       if (!this.env.OPENFISH_AUTH) return json({ error: "Shared administrator authentication is unavailable." }, 503);
       const authStatus = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/bootstrap-status", { headers: {
         "x-openfish-internal-bootstrap-secret": request.headers.get("x-openfish-internal-bootstrap-secret") || "",
@@ -445,7 +446,7 @@ export class OpenFishRelay {
       const vaultKeyPresent = typeof this.env.OPENFISH_VAULT_KEY === "string" && this.env.OPENFISH_VAULT_KEY.length >= 32 && this.env.OPENFISH_VAULT_KEY.length <= 4096;
       return json({ ...status, workerVaultBindingPresent: vaultKeyPresent, vaultKeyConfigured: vaultKeyPresent, vaultDataPresent: Boolean(await this.ctx.storage.get("vault:encrypted")) }, authStatus.status);
     }
-    const localAuthResponse = await handleAuthVaultRoute(request, this.ctx, this.env, {
+    const localAuthOptions = sharedAuthEnabled ? {
       getSession: async currentRequest => {
         if (!this.env.OPENFISH_AUTH) return null;
         const response = await this.env.OPENFISH_AUTH.getByName("global").fetch(new Request("https://auth.internal/auth/validate", {
@@ -455,7 +456,8 @@ export class OpenFishRelay {
         const result = await response.json();
         return result.ok ? { record: { username: result.username, role: result.role } } : null;
       }
-    });
+    } : {};
+    const localAuthResponse = await handleAuthVaultRoute(request, this.ctx, this.env, localAuthOptions);
     if (localAuthResponse) return localAuthResponse;
     if (url.pathname.startsWith("/cloud/")) return this.withCloudSessionLock(request);
     if (url.pathname === "/connect") {
