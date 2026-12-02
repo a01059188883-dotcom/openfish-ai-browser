@@ -56,3 +56,41 @@ test("malformed legacy records are rejected rather than treated as empty", async
   assert.deepEqual(result, { status: "invalid_legacy_record", automaticMigrationAllowed: false });
   await assert.rejects(() => legacyIdentityFingerprint({ ...base, passwordHash: "bad" }), /Invalid legacy administrator record/);
 });
+
+
+class MigrationStorage {
+  constructor(seed = {}) { this.values = new Map(Object.entries(seed)); }
+  async get(key) { return this.values.get(key); }
+  async transaction(callback) { return callback({
+    get: key => this.get(key),
+    put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+  }); }
+}
+
+test("shared Auth import is idempotent and never overwrites an existing administrator", async () => {
+  const context = { storage: new MigrationStorage() };
+  const fingerprint = await legacyIdentityFingerprint(base);
+  const first = await importLegacyIdentityRecord(context, { admin: base, fingerprint, source: "both" });
+  assert.equal(first.status, "imported");
+  const imported = await context.storage.get("auth:user");
+  assert.equal(imported.username, "kuaitaoms");
+  const repeated = await importLegacyIdentityRecord(context, { admin: base, fingerprint, source: "both" });
+  assert.equal(repeated.status, "already_imported");
+  assert.deepEqual(await context.storage.get("auth:user"), imported);
+
+  const existingContext = { storage: new MigrationStorage({ "auth:user": { ...base, username: "existing-owner" } }) };
+  const preserved = await importLegacyIdentityRecord(existingContext, { admin: base, fingerprint, source: "both" });
+  assert.equal(preserved.status, "existing_admin_preserved");
+  assert.equal((await existingContext.storage.get("auth:user")).username, "existing-owner");
+});
+
+test("shared Auth import rejects a changed fingerprint and malformed source", async () => {
+  const context = { storage: new MigrationStorage() };
+  const fingerprint = await legacyIdentityFingerprint(base);
+  const first = await importLegacyIdentityRecord(context, { admin: base, fingerprint, source: "production" });
+  assert.equal(first.status, "imported");
+  const conflict = await importLegacyIdentityRecord(context, { admin: { ...base, username: "different-owner" }, fingerprint: await legacyIdentityFingerprint({ ...base, username: "different-owner" }), source: "preview" });
+  assert.equal(conflict.status, "migration_conflict");
+  await assert.rejects(() => importLegacyIdentityRecord({ storage: new MigrationStorage() }, { admin: base, fingerprint, source: "unknown" }), /Invalid migration source/);
+  await assert.rejects(() => importLegacyIdentityRecord({ storage: new MigrationStorage() }, { admin: base, fingerprint: "0".repeat(64), source: "production" }), /fingerprint mismatch/);
+});
