@@ -128,7 +128,7 @@ test("real Durable Objects do not overwrite an existing shared administrator", a
   const migration = await post("/migrate?scope=existing", {});
   assert.equal(migration.status, 409);
   assert.equal((await migration.json()).migration.status, "migration_conflict");
-  const oldOwnerLogin = await post("/login", { username: "shared-owner", password });
+  const oldOwnerLogin = await post("/login", { username: "shared-owner", password: "replacement-password-for-real-durable-object-integration" });
   assert.equal(oldOwnerLogin.status, 200);
   const otherOwnerLogin = await post("/login", { username: "another-owner", password });
   assert.equal(otherOwnerLogin.status, 401);
