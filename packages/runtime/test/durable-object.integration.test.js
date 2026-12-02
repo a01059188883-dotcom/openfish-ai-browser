@@ -42,7 +42,7 @@ async function ready() {
 
 before(async () => {
   persistPath = await mkdtemp(join(tmpdir(), "openfish-do-it-"));
-  server = spawn("npx", ["--yes", "wrangler@4", "dev", "--local", "--config", "cloudflare/wrangler.integration.toml", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", persistPath], {
+  server = spawn("npx", ["--yes", "wrangler@4.168.0", "dev", "--local", "--config", "cloudflare/wrangler.integration.toml", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", persistPath], {
     cwd: root, env: { ...process.env, NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"]
   });
   server.stdout.on("data", chunk => { serverOutput += chunk.toString(); });
