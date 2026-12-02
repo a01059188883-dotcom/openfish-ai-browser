@@ -9,3 +9,4 @@ Refresh legacy Worker versions after writing migration secret before identity pr
 Verify repeat-import idempotency, production/preview isolation, and retire the one-time migration secret.
 Repair and verify the shared Auth owner record when a matching migration marker exists.
 Verify committed Auth DO owner and migration marker through both direct import readback and public status route.
+Preserve existing administrator conflict responses while checking successful migration writes.
