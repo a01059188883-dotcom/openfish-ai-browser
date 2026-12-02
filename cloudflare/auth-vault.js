@@ -183,8 +183,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     ...env,
     OPENFISH_BOOTSTRAP_SECRET: request.headers.get("x-openfish-internal-bootstrap-secret") || env.OPENFISH_BOOTSTRAP_SECRET,
     OPENFISH_VAULT_KEY: request.headers.get("x-openfish-internal-vault-key") || env.OPENFISH_VAULT_KEY,
-    OPENFISH_ADMIN_RECOVERY_SECRET: request.headers.get("x-openfish-internal-recovery-secret") || env.OPENFISH_ADMIN_RECOVERY_SECRET,
-    OPENFISH_MIGRATION_SECRET: request.headers.get("x-openfish-internal-migration-secret") || env.OPENFISH_MIGRATION_SECRET
+    OPENFISH_ADMIN_RECOVERY_SECRET: request.headers.get("x-openfish-internal-recovery-secret") || env.OPENFISH_ADMIN_RECOVERY_SECRET
   };
   const url = new URL(request.url);
   const path = url.pathname;
