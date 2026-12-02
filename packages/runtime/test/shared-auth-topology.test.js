@@ -39,7 +39,9 @@ test("shared Auth owns identity while Relay keeps each environment vault local",
   assert.match(worker, /getByName\("global"\)/);
   assert.match(worker, /OPENFISH_SHARED_AUTH_ENABLED === "true"/);
   assert.match(worker, /OPENFISH_PREVIEW_RELAY/);
-  assert.doesNotMatch(worker, /x-openfish-internal-vault-key/);
+  assert.match(worker, /x-openfish-internal-vault-key/);
+  assert.match(worker, /x-openfish-internal-vault-present/);
+  assert.match(worker, /workerVaultPresent/);
   assert.match(authVault, /options.getSession \? await options.getSession\(request\)/);
   assert.match(authVault, /if \(!validSecret\(env.OPENFISH_BOOTSTRAP_SECRET\)\)/);
 });
