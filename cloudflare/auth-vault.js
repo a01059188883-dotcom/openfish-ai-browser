@@ -162,11 +162,11 @@ function publicVault(secrets) {
 }
 
 export async function validateCloudSession(ctx, request) {
-  const found = await sessionRecord(ctx, request);
+  const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
   return found ? { ok: true, username: found.record.username } : { ok: false };
 }
 
-export async function handleAuthVaultRoute(request, ctx, env) {
+export async function handleAuthVaultRoute(request, ctx, env, options = {}) {
   // Prefer secrets forwarded by the trusted Worker entry point. These headers
   // are created from Worker bindings, not copied from the public request.
   env = {
@@ -239,7 +239,6 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     const password = String(body.password || "");
     if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username)) return json({ error: "Username must be 3–64 characters: a-z, 0-9, dot, underscore or hyphen." }, 400);
     if (password.length < 14 || password.length > 256) return json({ error: "Use a unique password with at least 14 characters." }, 400);
-    if (!validSecret(env.OPENFISH_VAULT_KEY)) return json({ error: "Cloud vault encryption is not configured. Set OPENFISH_VAULT_KEY before bootstrap." }, 503);
     const salt = new Uint8Array(16);
     let digest;
     try {
@@ -407,7 +406,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
 
 
   if (path === "/auth/vault/backup" && request.method === "POST") {
-    const found = await sessionRecord(ctx, request);
+    const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
     if (!found || found.record.role !== "owner") return json({ error: "Unauthorized." }, 401);
     let body;
     try { body = await readJson(100 * 1024); } catch (error) { return json({ error: error.message }, 400); }
@@ -429,13 +428,13 @@ export async function handleAuthVaultRoute(request, ctx, env) {
   }
 
   if (path === "/auth/vault" && request.method === "GET") {
-    const found = await sessionRecord(ctx, request);
+    const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
     if (!found || found.record.role !== "owner") return json({ error: "Unauthorized." }, 401);
     return json({ ok: true, secrets: publicVault(await readVault(ctx, env)) });
   }
 
   if (path === "/auth/vault" && request.method === "PUT") {
-    const found = await sessionRecord(ctx, request);
+    const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
     if (!found || found.record.role !== "owner") return json({ error: "Unauthorized." }, 401);
     let body;
     try { body = await readJson(); } catch (error) { return json({ error: error.message }, 400); }
