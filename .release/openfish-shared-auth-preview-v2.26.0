@@ -10,3 +10,4 @@ Verify repeat-import idempotency, production/preview isolation, and retire the o
 Repair and verify the shared Auth owner record when a matching migration marker exists.
 Verify committed Auth DO owner and migration marker through both direct import readback and public status route.
 Preserve existing administrator conflict responses while checking successful migration writes.
+Log safe post-import Auth DO owner and marker integrity flags to isolate the shared-status routing mismatch.
