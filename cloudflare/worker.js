@@ -394,7 +394,6 @@ export class OpenFishRelay {
       }
     });
     if (localAuthResponse) return localAuthResponse;
-    const url = new URL(request.url);
     if (url.pathname.startsWith("/cloud/")) return this.withCloudSessionLock(request);
     if (url.pathname === "/connect") {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket required", { status: 426 });
