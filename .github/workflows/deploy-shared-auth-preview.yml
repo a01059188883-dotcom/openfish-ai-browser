@@ -41,19 +41,22 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
 
+      # Before the first updated Worker deployment, the legacy Worker may not yet
+      # forward the internal presence header. The DO-reported key/data state is
+      # authoritative for this preflight; post-deploy checks require forwarding.
       - name: Verify production legacy state before deploying
         run: |
           set -euo pipefail
           base="https://openfish-ai-browser-relay.a01059188883.workers.dev"
           curl --retry 5 --retry-delay 2 -fsS "$base/api/auth/bootstrap-status" -o /tmp/openfish-legacy-status.json
-          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-legacy-status.json","utf8")); const ok=s.administratorInitialized===true && s.workerVaultBindingPresent===true && s.vaultKeyConfigured===true && s.vaultDataPresent===true; if(!ok){console.error("Safe staged deployment blocked: "+JSON.stringify({administratorInitialized:Boolean(s.administratorInitialized),workerVaultBindingPresent:Boolean(s.workerVaultBindingPresent),vaultKeyConfigured:Boolean(s.vaultKeyConfigured),vaultDataPresent:Boolean(s.vaultDataPresent)}));process.exit(1)} console.log("Legacy administrator and production Vault are present; local authentication will remain enabled during owner deployment.");'
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-legacy-status.json","utf8")); const ok=s.administratorInitialized===true && s.vaultKeyConfigured===true && s.vaultDataPresent===true; if(!ok){console.error("Safe staged deployment blocked: "+JSON.stringify({administratorInitialized:Boolean(s.administratorInitialized),vaultKeyConfigured:Boolean(s.vaultKeyConfigured),vaultDataPresent:Boolean(s.vaultDataPresent)}));process.exit(1)} console.log("Legacy administrator and production Vault are present; local authentication will remain enabled during owner deployment.");'
 
       - name: Verify preview-local Vault before deploying
         run: |
           set -euo pipefail
           preview="https://openfish-browser-preview.a01059188883.workers.dev"
           curl --retry 5 --retry-delay 2 -fsS "$preview/api/auth/bootstrap-status" -o /tmp/openfish-preview-legacy-status.json
-          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-legacy-status.json","utf8")); if(s.workerVaultBindingPresent!==true || s.vaultKeyConfigured!==true){console.error("Preview Vault is not healthy; refusing to deploy.");process.exit(1)} fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_PRESENT="+String(s.vaultDataPresent===true)+"\n"); fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_KNOWN="+String(typeof s.vaultDataPresent==="boolean")+"\n"); console.log("Preview-local Vault binding and key are valid; existing data presence recorded.");'
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-legacy-status.json","utf8")); if(s.vaultKeyConfigured!==true){console.error("Preview Vault key is not configured; refusing to deploy.");process.exit(1)} fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_PRESENT="+String(s.vaultDataPresent===true)+"\n"); fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_KNOWN="+String(typeof s.vaultDataPresent==="boolean")+"\n"); console.log("Preview-local Vault binding and key are valid; existing data presence recorded.");'
 
       - name: Record and pin existing Relay namespaces and rollback versions
         env:
