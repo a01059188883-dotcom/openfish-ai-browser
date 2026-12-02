@@ -95,6 +95,11 @@ script_name = "openfish-ai-browser-relay"
 - The production Wrangler configuration must declare the class locally and add its own new-class migration. Do not add or alter the existing `OPENFISH_RELAY` migration or namespace.
 - Cloudflare documents `script_name` as the external Worker owner for a Durable Object class binding. This supports the planned topology, but does not itself create the class or namespace.
 
+
+## Preview configuration scaffold added (not deployable yet)
+
+A separate `cloudflare/wrangler.preview.toml` has been added on this branch. It declares the existing preview-owned `OpenFishRelay` binding and an external `OpenFishAuth` binding owned by `openfish-ai-browser-relay`. This is configuration scaffolding only: the `OpenFishAuth` class has not yet been implemented or deployed, so this file must not be used to deploy preview yet. The existing production `cloudflare/wrangler.toml` and both live Worker bindings remain unchanged.
+
 ## Current blockers / not yet done
 
 - Live public status requests from the current execution environment returned a plain `Forbidden` response, so initialization state for either environment has not been established.
