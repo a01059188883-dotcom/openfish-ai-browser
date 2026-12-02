@@ -21,3 +21,5 @@ jobs:
         run: docker build --pull -f services/browser-engine/Dockerfile -t openfish-browser-engine:ci services/browser-engine
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.toml
+      - name: Validate preview Worker bundle without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.preview.toml
