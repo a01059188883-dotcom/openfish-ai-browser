@@ -6,7 +6,7 @@ function json(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 function relayStub(binding, name) { return binding.get(binding.idFromName(name)); }
-function authStub(env) { return env.OPENFISH_AUTH.getByName("global"); }
+function authStub(env, name = "global") { return env.OPENFISH_AUTH.getByName(name); }
 
 class TestRelay extends OpenFishRelay {
   async fetch(request) {
@@ -22,7 +22,17 @@ class TestRelay extends OpenFishRelay {
 }
 export class TestRelayProduction extends TestRelay {}
 export class TestRelayPreview extends TestRelay {}
-export { OpenFishAuth };
+export class TestAuth extends OpenFishAuth {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/_test/seed-admin" && request.method === "POST" && this.env.OPENFISH_TEST_MODE === "1") {
+      const body = await request.json();
+      await this.ctx.storage.put("auth:user", body.admin);
+      return json({ ok: true });
+    }
+    return super.fetch(request);
+  }
+}
 
 export default {
   async fetch(request, env) {
@@ -31,6 +41,12 @@ export default {
     const prod = relayStub(env.RELAY_PRODUCTION, scope + "-production");
     const preview = relayStub(env.RELAY_PREVIEW, scope + "-preview");
     if (url.pathname === "/health") return json({ ok: true });
+    if (url.pathname === "/seed-shared" && request.method === "POST") {
+      const body = await request.json();
+      return authStub(env, url.searchParams.get("auth") || "global").fetch(new Request("https://auth.test/_test/seed-admin", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ admin: body.admin })
+      }));
+    }
     if (url.pathname === "/seed" && request.method === "POST") {
       const body = await request.json();
       const target = body.side === "preview" ? preview : prod;
@@ -54,7 +70,7 @@ export default {
       if (!plan.automaticMigrationAllowed) return json(safe, 409);
       if (!plan.source) return json({ ...safe, migrated: false });
       const admin = plan.source === "preview" ? previewRecord.admin : production.admin;
-      const imported = await authStub(env).fetch(new Request("https://auth.test/_internal/import-legacy-identity", {
+      const imported = await auth.fetch(new Request("https://auth.test/_internal/import-legacy-identity", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openfish-internal-migration-secret": secret },
         body: JSON.stringify({ admin, fingerprint: plan.fingerprint, source: plan.source })
@@ -63,19 +79,19 @@ export default {
     }
     if (url.pathname === "/login" && request.method === "POST") {
       const body = await request.text();
-      const response = await authStub(env).fetch(new Request("https://auth.test/auth/login", {
+      const response = await authStub(env, url.searchParams.get("auth") || "global").fetch(new Request("https://auth.test/auth/login", {
         method: "POST", headers: { "content-type": "application/json", origin: "https://auth.test" }, body
       }));
       return response;
     }
     if (url.pathname === "/password" && request.method === "POST") {
       const body = await request.text();
-      return authStub(env).fetch(new Request("https://auth.test/auth/password", {
+      return authStub(env, url.searchParams.get("auth") || "global").fetch(new Request("https://auth.test/auth/password", {
         method: "PUT", headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json", origin: "https://auth.test" }, body
       }));
     }
     if (url.pathname === "/validate" && request.method === "POST") {
-      return authStub(env).fetch(new Request("https://auth.test/auth/validate", {
+      return authStub(env, url.searchParams.get("auth") || "global").fetch(new Request("https://auth.test/auth/validate", {
         method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
       }));
     }
