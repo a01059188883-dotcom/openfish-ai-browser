@@ -112,8 +112,10 @@ export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, sour
     }
     const existing = await tx.get("auth:user");
     if (existing) {
-      await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "existing_admin_preserved", at: new Date().toISOString() });
-      return { status: "existing_admin_preserved", imported: false };
+      const existingFingerprint = await legacyIdentityFingerprint(existing);
+      if (existingFingerprint !== fingerprint) return { status: "existing_admin_conflict", imported: false };
+      await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "already_present_matching", at: new Date().toISOString() });
+      return { status: "already_present_matching", imported: false };
     }
     await tx.put("auth:user", normalized);
     await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "imported", at: new Date().toISOString() });
