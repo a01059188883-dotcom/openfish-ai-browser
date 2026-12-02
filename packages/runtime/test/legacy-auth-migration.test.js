@@ -82,7 +82,7 @@ test("shared Auth import is idempotent and never overwrites an existing administ
 
   const existingContext = { storage: new MigrationStorage({ "auth:user": { ...base, username: "existing-owner" } }) };
   const preserved = await importLegacyIdentityRecord(existingContext, { admin: base, fingerprint, source: "both" });
-  assert.equal(preserved.status, "existing_admin_preserved");
+  assert.equal(preserved.status, "existing_admin_conflict");
   assert.equal((await existingContext.storage.get("auth:user")).username, "existing-owner");
 });
 
