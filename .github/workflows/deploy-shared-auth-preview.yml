@@ -162,8 +162,10 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; const read=n=>JSON.parse(fs.readFileSync("/tmp/"+n+"-final-settings.json","utf8")).result?.bindings||[]; const prod=read("openfish-ai-browser-relay"); const prev=read("openfish-browser-preview"); const val=(a,n)=>a.find(x=>x.name===n)?.text; const prodRelay=prod.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; const prevRelay=prev.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; if(prodRelay!=="b05a70b4b3964ad2afc8bc53c0732064" || prevRelay!=="3681e7b266184005b9cb5114db0704b4" || val(prod,"OPENFISH_SHARED_AUTH_ENABLED")!=="false" || val(prev,"OPENFISH_SHARED_AUTH_ENABLED")!=="true"){console.error("Production/preview auth isolation or Relay namespace check failed.");process.exit(1)} console.log("Production remains on legacy authentication; preview alone uses shared Auth; both Relay namespaces are unchanged.");'
 
           # Remove the one-time migration capability after the repeat-import and state checks.
-          npx --yes wrangler@4.168.0 secret delete OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.toml
-          npx --yes wrangler@4.168.0 secret delete OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.preview.shared-auth.toml
+          for script in openfish-ai-browser-relay openfish-browser-preview; do
+            curl --retry 3 --retry-delay 1 -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$script/secrets/OPENFISH_MIGRATION_SECRET" -o "/tmp/$script-migration-secret-delete.json"
+            node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(r.success!==true){console.error("Could not retire the one-time migration secret.");process.exit(1)}' "/tmp/$script-migration-secret-delete.json"
+          done
 
           # Confirm the migration-only endpoint is disabled while normal status/login routes remain online.
           code="$(curl --retry 3 --retry-delay 1 -sS -o /tmp/openfish-migration-disabled.json -w '%{http_code}' -X POST -H "Origin: $production" "$production/api/auth/migration-preflight")"
