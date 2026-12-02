@@ -379,12 +379,12 @@ export default {
 };
 
 export class OpenFishAuth {
-  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  constructor(ctx, env) { this.ctx = ctx; this.migrationSecret = env.OPENFISH_MIGRATION_SECRET || ""; }
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/_internal/import-legacy-identity" && request.method === "POST") {
       const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
-      const expected = this.env.OPENFISH_MIGRATION_SECRET || "";
+      const expected = this.migrationSecret;
       if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid migration payload." }, 400); }
