@@ -255,6 +255,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
     const marker = "migration:legacy:" + source;
     const previous = await ctx.storage.get(marker);
     if (previous) return json({ ok: true, repeated: true, source, administrator: previous.administrator, vault: previous.vault });
+    if (source === "preview" && !(await ctx.storage.get("migration:legacy:production"))) return json({ error: "Production legacy migration must complete before preview migration." }, 409);
     const result = await ctx.storage.transaction(async tx => {
       const already = await tx.get(marker);
       if (already) return { repeated: true, administrator: already.administrator, vault: already.vault };
