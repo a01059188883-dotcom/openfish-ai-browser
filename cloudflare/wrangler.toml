@@ -32,3 +32,4 @@ tag = "v2"
 new_sqlite_classes = ["OpenFishAuth"]
 
 OPENFISH_MIGRATION_SOURCE = "production"
+OPENFISH_SHARED_AUTH_ENABLED = "false"
