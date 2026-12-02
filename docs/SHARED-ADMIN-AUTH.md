@@ -161,3 +161,17 @@ The migration code is implemented on the follow-up branch and is intentionally s
 ### Durable Object integration coverage
 
 `packages/runtime/test/durable-object.integration.test.js` launches a local Wrangler/Miniflare Worker with real SQLite-backed Durable Objects. It exercises both independent legacy Relay namespaces, service-side identity reads, conflict rejection, one-time import, repeat import, shared login/session validation, local Vault isolation, Relay-token isolation, and global session revocation after password change. The integration test is part of `npm test`; it does not deploy or contact Cloudflare production.
+
+### Staged preview deployment
+
+The repository now includes `.github/workflows/deploy-shared-auth-preview.yml` and a separate `wrangler.preview.shared-auth.toml` cutover config. Running the workflow (or merging the dedicated release marker to main) performs this order:
+
+1. Verify the current production administrator and Vault key before any deployment.
+2. Deploy the production-owned Auth class while production shared-auth routing remains disabled.
+3. Deploy the preview Relay while preview shared-auth routing remains disabled.
+4. Generate one migration authorization secret and configure it server-side in both Worker scripts.
+5. Read and compare both legacy administrator records, then import only if the preflight is safe.
+6. Enable shared Auth on preview only and verify the preview Auth and local Vault endpoints.
+7. Leave production shared-auth routing disabled. Production cutover is a separate later step.
+
+If any stage fails after preview deployment, the workflow attempts to redeploy the preview legacy-routing config. The one-time migration secret is retained during the preview acceptance/rollback window and should be removed after production cutover is verified.
