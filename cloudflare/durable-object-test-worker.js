@@ -1,5 +1,5 @@
 import { OpenFishAuth, OpenFishRelay } from "./worker.js";
-import { importLegacyIdentityRecord, planLegacyIdentityMigration } from "./legacy-auth-migration.js";
+import { planLegacyIdentityMigration } from "./legacy-auth-migration.js";
 
 const encoder = new TextEncoder();
 function json(value, status = 200) {
@@ -11,7 +11,7 @@ function authStub(env, name = "global") { return env.OPENFISH_AUTH.getByName(nam
 class TestRelay extends OpenFishRelay {
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/_test/seed-legacy" && request.method === "POST" && this.env.OPENFISH_TEST_MODE === "1") {
+    if (url.pathname === "/_test/seed-legacy" && request.method === "POST" && this.testMode) {
       const body = await request.json();
       if (!body.admin || typeof body.admin !== "object") return json({ error: "admin required" }, 400);
       await this.ctx.storage.put("auth:user", body.admin);
@@ -23,6 +23,7 @@ class TestRelay extends OpenFishRelay {
 export class TestRelayProduction extends TestRelay {}
 export class TestRelayPreview extends TestRelay {}
 export class TestAuth extends OpenFishAuth {
+  constructor(ctx, env) { super(ctx, env); this.testMode = env.OPENFISH_TEST_MODE === "1"; }
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/_test/seed-admin" && request.method === "POST" && this.env.OPENFISH_TEST_MODE === "1") {
@@ -70,6 +71,7 @@ export default {
       if (!plan.automaticMigrationAllowed) return json(safe, 409);
       if (!plan.source) return json({ ...safe, migrated: false });
       const admin = plan.source === "preview" ? previewRecord.admin : production.admin;
+      const auth = authStub(env, url.searchParams.get("auth") || "global");
       const imported = await auth.fetch(new Request("https://auth.test/_internal/import-legacy-identity", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openfish-internal-migration-secret": secret },
