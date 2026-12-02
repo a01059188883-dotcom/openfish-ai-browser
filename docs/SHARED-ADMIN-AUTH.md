@@ -99,4 +99,8 @@ script_name = "openfish-ai-browser-relay"
 
 - Live public status requests from the current execution environment returned a plain `Forbidden` response, so initialization state for either environment has not been established.
 - Cloudflare's settings API confirms distinct Relay namespace IDs, but the preview Worker does not currently have a checked-in Wrangler configuration; its deployment/binding process must be made reproducible before automated cutover.
-- No code has been changed, no secrets have been read or modified, no Durable Object has been created, and no Worker has been deployed by this design document.
+- No shared-auth application code has been changed, no secret values have been read or modified, no Durable Object has been created, and no Worker has been deployed. The read-only binding inspection above is the only live Cloudflare operation performed.
+
+- The checked-in CI workflow runs `npm run check`, `npm test`, and a Wrangler dry-run for `cloudflare/wrangler.toml` on PRs. The production deploy workflows are gated by release-marker files on `main`; merging this draft PR alone does not publish production. No preview deployment workflow or preview Wrangler configuration was found in the repository tree, so preview deployment must be explicitly added and verified before any preview cutover.
+- Live Worker settings were inspected read-only; no secret values were retrieved, changed, or exposed. No live Worker, namespace, account, or password was modified during this verification.
+
