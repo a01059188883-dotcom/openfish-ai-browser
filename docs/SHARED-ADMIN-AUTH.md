@@ -137,7 +137,7 @@ The CI workflow now dry-runs both `cloudflare/wrangler.toml` and `cloudflare/wra
 
 ## Implemented server-side legacy identity migration
 
-The migration code is implemented on the follow-up branch and is intentionally separate from Vault migration:
+The migration code is now integrated into this feature branch and is intentionally separate from Vault migration:
 
 - The production Worker reads the production Relay DO and the preview Relay DO through `OPENFISH_RELAY` and the cross-script `OPENFISH_PREVIEW_RELAY` binding.
 - Each Relay DO exposes only an internal `/_internal/legacy-identity` response. The route requires `OPENFISH_MIGRATION_SECRET` and returns the old `auth:user` record only to the calling Worker. It does not return sessions, Vault data, password material to browser routes, or recovery state.
