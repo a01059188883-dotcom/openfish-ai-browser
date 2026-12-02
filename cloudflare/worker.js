@@ -74,6 +74,18 @@ export default {
         "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
       }});
     }
+    if (url.pathname === "/api/auth/migrate-legacy" && request.method === "POST") {
+      const session = await authStub(env).fetch(new Request("https://auth.internal/auth/validate", { method: "POST", headers: { cookie: request.headers.get("cookie") || "" } }));
+      const identity = session.ok ? await session.json().catch(() => ({})) : {};
+      if (!session.ok || identity.role !== "owner") return json({ error: "Administrator session required." }, 401);
+      if (typeof env.OPENFISH_MIGRATION_SECRET !== "string" || env.OPENFISH_MIGRATION_SECRET.length < 32) return json({ error: "Server-side migration authorization is not configured." }, 503);
+      const legacyResponse = await relayStub(env).fetch(new Request("https://relay.internal/_internal/migration-export", { method: "POST", headers: { "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET } }));
+      if (!legacyResponse.ok) return json({ error: "Legacy Relay export failed.", status: legacyResponse.status }, 502);
+      const legacy = await legacyResponse.json();
+      const source = env.OPENFISH_MIGRATION_SOURCE;
+      const headers = { "content-type": "application/json", "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET };
+      return authStub(env).fetch(new Request("https://auth.internal/auth/migrate-import", { method: "POST", headers, body: JSON.stringify({ source, legacy }) }));
+    }
     if (url.pathname.startsWith("/api/auth/")) {
       const publicAuthPaths = new Set(["/api/auth/bootstrap", "/api/auth/bootstrap-status", "/api/auth/recover", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/vault", "/api/auth/vault/backup", "/api/auth/password"]);
       if (!publicAuthPaths.has(url.pathname)) return json({ error: "Not found." }, 404);
@@ -365,6 +377,12 @@ export class OpenFishRelay {
     if (url.pathname === "/status") {
       const agents = this.ctx.getWebSockets().filter(socket => (socket.deserializeAttachment() || {}).role === "agent");
       return json({ ok: true, version: VERSION, connected: agents.length > 0, agents: agents.length, protocol: "openfish-relay/1" });
+    }
+    if (url.pathname === "/_internal/migration-export" && request.method === "POST") {
+      const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
+      const expected = this.env.OPENFISH_MIGRATION_SECRET || "";
+      if (expected.length < 32 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
+      return json({ admin: await this.ctx.storage.get("auth:user") || null, vault: await this.ctx.storage.get("vault:encrypted") || null });
     }
     if (url.pathname !== "/proxy" || request.method !== "POST") return new Response("Not found", { status: 404 });
     const agents = this.ctx.getWebSockets().filter(socket => (socket.deserializeAttachment() || {}).role === "agent");
