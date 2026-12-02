@@ -131,3 +131,6 @@ This is an implementation checkpoint, not a migration or deployment approval. Ex
 - The latest branch tests now additionally exercise one shared Auth session against two separate Relay contexts, distinct Vault encryption keys and Relay tokens, cross-token rejection, and global session revocation after password change.
 - The identity migration preflight is still a blocker. Existing `auth:user` records remain in the two legacy Relay stores. No fingerprint, password verifier, or session has been moved. A safe server-to-server preflight and backup/rollback sequence must be implemented and verified before deployment.
 - The previous sections describing the initial design remain historical context; the implementation checkpoint above supersedes any earlier statement that no shared-auth code exists.
+
+
+The CI workflow now dry-runs both `cloudflare/wrangler.toml` and `cloudflare/wrangler.preview.toml`. This validates the external Durable Object binding syntax without deploying either Worker.
