@@ -40,6 +40,10 @@ function authorized(request, env) {
 function relayStub(env) {
   return env.OPENFISH_RELAY.get(env.OPENFISH_RELAY.idFromName("primary"));
 }
+function authStub(env) {
+  const binding = env.OPENFISH_AUTH || env.OPENFISH_RELAY;
+  return binding.get(binding.idFromName("shared-auth"));
+}
 function safeHeaders(request) {
   const headers = {};
   for (const name of ["content-type", "accept", "mcp-session-id", "x-openfish-session", "last-event-id"]) {
@@ -94,16 +98,16 @@ export default {
       const maxAuthBodyBytes = url.pathname === "/api/auth/vault/backup" ? 100 * 1024 : 8192;
       if (["POST", "PUT"].includes(request.method) && body && body.byteLength > maxAuthBodyBytes) return json({ error: "Authentication request body too large." }, 413);
       const internal = new Request(new URL(authPath, request.url), { method: request.method, headers, body });
-      return relayStub(env).fetch(internal);
+      return authStub(env).fetch(internal);
     }
     // An authenticated HttpOnly session may use the admin APIs without ever
     // returning the Relay or Engine tokens to JavaScript.
-    const sessionCheck = await relayStub(env).fetch(new Request("https://relay.internal/auth/validate", {
+    const sessionCheck = await authStub(env).fetch(new Request("https://auth.internal/auth/validate", {
       method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
     }));
     const sessionIsOwner = sessionCheck.ok && (await sessionCheck.clone().json().catch(() => ({}))).role === "owner";
     if (sessionCheck.ok) {
-      const credentialResponse = await relayStub(env).fetch(new Request("https://relay.internal/auth/credentials", {
+      const credentialResponse = await authStub(env).fetch(new Request("https://auth.internal/auth/credentials", {
         method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
       }));
       if (credentialResponse.ok) {
@@ -127,7 +131,7 @@ export default {
       // Desktop Relay Agents and external API clients authenticate with the
       // bearer token; compare it inside the Durable Object without returning
       // the stored secret to this request's caller.
-      const relayCheck = await relayStub(env).fetch(new Request("https://relay.internal/auth/relay-verify", {
+      const relayCheck = await authStub(env).fetch(new Request("https://auth.internal/auth/relay-verify", {
         method: "POST", headers: { authorization: "Bearer " + bearer(request) }
       }));
       if (relayCheck.ok) env = { ...env, OPENFISH_RELAY_TOKEN: bearer(request) };
