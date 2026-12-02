@@ -117,6 +117,12 @@ jobs:
           printf '%s' "$migration_secret" | npx --yes wrangler@4.168.0 secret put OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.toml
           printf '%s' "$migration_secret" | npx --yes wrangler@4.168.0 secret put OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.preview.toml
 
+          # Secret bindings are part of a Worker version. Re-deploy both legacy
+          # Workers after setting the same secret so each Relay DO receives it.
+          # Shared auth remains disabled throughout these refresh deployments.
+          npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.toml
+          npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.preview.toml
+
           production="https://openfish-ai-browser-relay.a01059188883.workers.dev"
           curl --retry 5 --retry-delay 2 -sS -X POST -H "Origin: $production" "$production/api/auth/migration-preflight" -o /tmp/openfish-migration-preflight.json
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("/tmp/openfish-migration-preflight.json","utf8")); const allowed=["matching_legacy_identity","single_legacy_identity"]; if(!p.automaticMigrationAllowed || !allowed.includes(p.status)){console.error("Legacy identity reconciliation blocked: "+JSON.stringify(p));process.exit(1)} console.log("Identity preflight passed: "+p.status+", source="+p.source);'
