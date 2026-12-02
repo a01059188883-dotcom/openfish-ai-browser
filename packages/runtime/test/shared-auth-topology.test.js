@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const previewPath = new URL("../../../cloudflare/wrangler.preview.toml", import.meta.url);
 const productionPath = new URL("../../../cloudflare/wrangler.toml", import.meta.url);
+const sharedPreviewPath = new URL("../../../cloudflare/wrangler.preview.shared-auth.toml", import.meta.url);
 
 test("preview config keeps Relay local and points Auth only at production owner", async () => {
   const preview = await readFile(previewPath, "utf8");
@@ -41,4 +42,12 @@ test("shared Auth owns identity while Relay keeps each environment vault local",
   assert.doesNotMatch(worker, /x-openfish-internal-vault-key/);
   assert.match(authVault, /options.getSession \? await options.getSession\(request\)/);
   assert.match(authVault, /if \(!validSecret\(env.OPENFISH_BOOTSTRAP_SECRET\)\)/);
+});
+
+
+test("shared-auth preview cutover config enables only the preview feature flag", async () => {
+  const sharedPreview = await readFile(sharedPreviewPath, "utf8");
+  const production = await readFile(productionPath, "utf8");
+  assert.match(sharedPreview, /OPENFISH_SHARED_AUTH_ENABLED = "true"/);
+  assert.match(production, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
 });
