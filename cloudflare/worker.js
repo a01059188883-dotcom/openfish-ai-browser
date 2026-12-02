@@ -390,7 +390,7 @@ export class OpenFishAuth {
       try { body = await request.json(); } catch { return json({ error: "Invalid migration payload." }, 400); }
       try {
         const result = await importLegacyIdentityRecord(this.ctx, body);
-        return json({ ok: true, ...result }, result.status === "migration_conflict" ? 409 : 200);
+        return json({ ok: true, ...result }, ["migration_conflict", "existing_admin_conflict"].includes(result.status) ? 409 : 200);
       } catch (error) {
         return json({ error: String(error?.message || error).slice(0, 200) }, 400);
       }
