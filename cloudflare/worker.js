@@ -431,7 +431,7 @@ export class OpenFishRelay {
     if (url.pathname === "/_internal/legacy-identity" && request.method === "POST") {
       const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
       const expected = this.env.OPENFISH_MIGRATION_SECRET || "";
-      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
+      if (expected.length < 32 || expected.length > 4096 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required.", reason: expected.length < 32 || expected.length > 4096 ? "relay_secret_missing" : supplied.length < 32 || supplied.length > 4096 ? "forwarded_secret_missing" : "secret_mismatch" }, 401);
       const admin = await this.ctx.storage.get("auth:user") || null;
       return json({ admin });
     }
