@@ -3,3 +3,4 @@ Retry staged preview deployment after fixing the Vault status compatibility chec
 Run staged preview again with the final Vault-status guard.
 Retry staged preview after server-side Vault forwarding fix and regression-test correction.
 Retry after correcting pre-deploy legacy Worker Vault presence check.
+Retry with source-specific, non-secret legacy auth diagnostics.
