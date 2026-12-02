@@ -1,3 +1,4 @@
 Staged production Auth owner deployment; one-time legacy identity import; preview-only shared-auth cutover.
 Retry staged preview deployment after fixing the Vault status compatibility check and rollback guard.
 Run staged preview again with the final Vault-status guard.
+Retry staged preview after server-side Vault forwarding fix and regression-test correction.
