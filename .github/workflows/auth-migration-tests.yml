@@ -1,0 +1,26 @@
+name: OpenFish Auth Migration Tests
+
+on:
+  push:
+    branches: [feature/shared-auth-do-migration]
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "package.json"
+      - ".github/workflows/auth-migration-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  auth-migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
