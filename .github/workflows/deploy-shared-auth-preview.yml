@@ -48,11 +48,33 @@ jobs:
           curl --retry 5 --retry-delay 2 -fsS "$base/api/auth/bootstrap-status" -o /tmp/openfish-legacy-status.json
           node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-legacy-status.json","utf8")); const ok=s.administratorInitialized===true && s.workerVaultBindingPresent===true && s.vaultKeyConfigured===true; if(!ok){console.error("Safe staged deployment blocked: "+JSON.stringify({administratorInitialized:Boolean(s.administratorInitialized),workerVaultBindingPresent:Boolean(s.workerVaultBindingPresent),vaultKeyConfigured:Boolean(s.vaultKeyConfigured),vaultDataPresent:Boolean(s.vaultDataPresent)}));process.exit(1)} console.log("Legacy administrator and production Vault are present; local authentication will remain enabled during owner deployment.");'
 
+      - name: Record and pin existing Relay namespaces and rollback versions
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts"
+          for script in openfish-ai-browser-relay openfish-browser-preview; do
+            curl --retry 3 --retry-delay 1 -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$script/settings" -o "/tmp/$script-settings.json"
+            curl --retry 3 --retry-delay 1 -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$script/deployments?per_page=1" -o "/tmp/$script-deployments.json"
+          done
+          node --input-type=module -e 'import fs from "node:fs"; const expected={ "openfish-ai-browser-relay":"b05a70b4b3964ad2afc8bc53c0732064", "openfish-browser-preview":"3681e7b266184005b9cb5114db0704b4" }; for (const [script,namespace] of Object.entries(expected)){const settings=JSON.parse(fs.readFileSync("/tmp/"+script+"-settings.json","utf8")); const deployments=JSON.parse(fs.readFileSync("/tmp/"+script+"-deployments.json","utf8")); const binding=settings.result?.bindings?.find(x=>x.name==="OPENFISH_RELAY"); const version=deployments.result?.deployments?.[0]?.versions?.[0]?.version_id; if(binding?.namespace_id!==namespace || !version){console.error("Refusing deployment: existing Relay namespace or rollback version did not match for "+script);process.exit(1)} fs.appendFileSync(process.env.GITHUB_ENV, (script==="openfish-ai-browser-relay"?"OLD_PRODUCTION":"OLD_PREVIEW")+"_VERSION_ID="+version+"\\n");} console.log("Both original Relay namespace IDs and rollback versions are pinned.");'
+
       - name: Deploy production-owned Auth class with cutover disabled
         run: npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify production Relay namespace was preserved
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          curl --retry 3 --retry-delay 1 -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/openfish-ai-browser-relay/settings" -o /tmp/openfish-production-settings-after.json
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-production-settings-after.json","utf8")); const id=s.result?.bindings?.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; if(id!=="b05a70b4b3964ad2afc8bc53c0732064"){console.error("Production Relay namespace changed; aborting before migration.");process.exit(1)}'
 
       - name: Deploy preview Relay with shared Auth still disabled
         run: npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.preview.toml
@@ -60,6 +82,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Verify preview Relay namespace was preserved
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          curl --retry 3 --retry-delay 1 -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/openfish-browser-preview/settings" -o /tmp/openfish-preview-settings-after.json
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-settings-after.json","utf8")); const id=s.result?.bindings?.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; if(id!=="3681e7b266184005b9cb5114db0704b4"){console.error("Preview Relay namespace changed; aborting before migration.");process.exit(1)}'
       - name: Authorize and migrate the legacy administrator, then cut over preview only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -85,9 +115,20 @@ jobs:
           curl --retry 5 --retry-delay 2 -fsS "$preview/api/auth/me" -o /tmp/openfish-preview-me.json
           node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-me.json","utf8")); if(s.authenticated!==false) { console.error("Unexpected preview anonymous session state."); process.exit(1); } console.log("Preview Auth endpoint is responding; anonymous session correctly unauthenticated.");'
 
-      - name: Restore preview legacy routing if staged verification fails
+      - name: Roll back both Worker deployments if staged rollout fails
         if: failure()
-        run: npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.preview.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OLD_PRODUCTION_VERSION_ID: ${{ env.OLD_PRODUCTION_VERSION_ID }}
+          OLD_PREVIEW_VERSION_ID: ${{ env.OLD_PREVIEW_VERSION_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts"
+          if [ -n "$OLD_PRODUCTION_VERSION_ID" ]; then
+            curl --retry 3 --retry-delay 1 -fsS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$api/openfish-ai-browser-relay/deployments" --data "{\"strategy\":\"percentage\",\"versions\":[{\"version_id\":\"$OLD_PRODUCTION_VERSION_ID\",\"percentage\":100}],\"annotations\":{\"workers/message\":\"Restore previous production Worker after failed staged Auth preview rollout\"}}"
+          fi
+          if [ -n "$OLD_PREVIEW_VERSION_ID" ]; then
+            curl --retry 3 --retry-delay 1 -fsS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$api/openfish-browser-preview/deployments" --data "{\"strategy\":\"percentage\",\"versions\":[{\"version_id\":\"$OLD_PREVIEW_VERSION_ID\",\"percentage\":100}],\"annotations\":{\"workers/message\":\"Restore previous preview Worker after failed staged Auth preview rollout\"}}"
+          fi
+
