@@ -97,6 +97,14 @@ test("real Durable Objects read both legacy Relays, migrate once, preserve Vault
   const validBefore = await post("/validate", {}, { cookie });
   assert.equal(validBefore.status, 200);
   assert.equal((await validBefore.json()).ok, true);
+
+  const changed = await post("/password", { currentPassword: password, newPassword: "replacement-password-for-real-durable-object-integration" }, { cookie });
+  assert.equal(changed.status, 200, await changed.text());
+  const replacementCookie = changed.headers.get("set-cookie").split(";")[0];
+  const oldSession = await post("/validate", {}, { cookie });
+  const newSession = await post("/validate", {}, { cookie: replacementCookie });
+  assert.equal(oldSession.status, 401);
+  assert.equal(newSession.status, 200);
 });
 
 test("real Durable Objects refuse conflicting legacy administrators without importing either", async () => {
