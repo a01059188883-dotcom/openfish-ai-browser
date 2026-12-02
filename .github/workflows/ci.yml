@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - name: Install Playwright Chromium for mobile UI smoke tests
@@ -20,6 +20,6 @@ jobs:
       - name: Build self-hosted Chromium engine image
         run: docker build --pull -f services/browser-engine/Dockerfile -t openfish-browser-engine:ci services/browser-engine
       - name: Validate Cloudflare Worker bundle without deploying
-        run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.toml
+        run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.toml
       - name: Validate preview Worker bundle without deploying
-        run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.preview.toml
+        run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.preview.toml

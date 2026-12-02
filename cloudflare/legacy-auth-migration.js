@@ -10,7 +10,7 @@ function decodeBase64url(value) {
   }
 }
 
-function normalizeRecord(record) {
+export function normalizeLegacyIdentityRecord(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) return null;
   const username = String(record.username || "").trim().toLowerCase();
   const salt = decodeBase64url(record.salt);
@@ -19,7 +19,7 @@ function normalizeRecord(record) {
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username) ||
       !salt || salt.length !== 16 ||
       !passwordHash || passwordHash.length !== 32 ||
-      !Number.isInteger(iterations) || iterations < 100000 || iterations > 1000000 ||
+      !Number.isInteger(iterations) || iterations < 1 || iterations > 100000 ||
       (record.role && record.role !== "owner")) return null;
   return {
     username,
@@ -35,7 +35,7 @@ function normalizeRecord(record) {
  * administrator record. Never return or log the normalized record itself.
  */
 export async function legacyIdentityFingerprint(record) {
-  const normalized = normalizeRecord(record);
+  const normalized = normalizeLegacyIdentityRecord(record);
   if (!normalized) throw new TypeError("Invalid legacy administrator record.");
   const canonical = JSON.stringify([
     normalized.username,
@@ -53,8 +53,8 @@ export async function legacyIdentityFingerprint(record) {
  * The caller must obtain records inside their respective Durable Objects.
  */
 export async function planLegacyIdentityMigration(productionRecord, previewRecord) {
-  const production = productionRecord ? normalizeRecord(productionRecord) : null;
-  const preview = previewRecord ? normalizeRecord(previewRecord) : null;
+  const production = productionRecord ? normalizeLegacyIdentityRecord(productionRecord) : null;
+  const preview = previewRecord ? normalizeLegacyIdentityRecord(previewRecord) : null;
   if ((productionRecord && !production) || (previewRecord && !preview)) {
     return { status: "invalid_legacy_record", automaticMigrationAllowed: false };
   }
@@ -91,4 +91,34 @@ export async function planLegacyIdentityMigration(productionRecord, previewRecor
     username: production.username,
     fingerprint: productionFingerprint
   };
+}
+
+
+/**
+ * Import a previously fingerprinted legacy administrator into the shared Auth
+ * store. The transaction makes the no-overwrite check and marker atomic.
+ */
+export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, source }) {
+  if (!["production", "preview", "both"].includes(source)) throw new TypeError("Invalid migration source.");
+  const normalized = normalizeLegacyIdentityRecord(admin);
+  if (!normalized) throw new TypeError("Invalid legacy administrator record.");
+  const actualFingerprint = await legacyIdentityFingerprint(normalized);
+  if (typeof fingerprint !== "string" || actualFingerprint !== fingerprint) throw new TypeError("Legacy identity fingerprint mismatch.");
+  return ctx.storage.transaction(async tx => {
+    const marker = await tx.get("migration:legacy-identity:v1");
+    if (marker) {
+      if (marker.fingerprint !== fingerprint) return { status: "migration_conflict", imported: false };
+      return { status: "already_imported", imported: false, source: marker.source };
+    }
+    const existing = await tx.get("auth:user");
+    if (existing) {
+      const existingFingerprint = await legacyIdentityFingerprint(existing);
+      if (existingFingerprint !== fingerprint) return { status: "existing_admin_conflict", imported: false };
+      await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "already_present_matching", at: new Date().toISOString() });
+      return { status: "already_present_matching", imported: false };
+    }
+    await tx.put("auth:user", normalized);
+    await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "imported", at: new Date().toISOString() });
+    return { status: "imported", imported: true, username: normalized.username };
+  });
 }

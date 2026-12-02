@@ -14,6 +14,8 @@ test("preview config keeps Relay local and points Auth only at production owner"
   assert.match(preview, /name = "OPENFISH_AUTH"\s+class_name = "OpenFishAuth"\s+script_name = "openfish-ai-browser-relay"/);
   assert.match(production, /name = "OPENFISH_AUTH"\s+class_name = "OpenFishAuth"/);
   assert.match(production, /name = "OPENFISH_RELAY"\s+class_name = "OpenFishRelay"/);
+  assert.match(production, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
+  assert.match(preview, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
   assert.doesNotMatch(preview, /OPENFISH_VAULT_KEY\s*=/);
 });
 
@@ -34,6 +36,8 @@ test("shared Auth owns identity while Relay keeps each environment vault local",
   assert.match(worker, /export class OpenFishAuth/);
   assert.match(worker, /Shared administrator authentication is unavailable; refusing local fallback/);
   assert.match(worker, /getByName\("global"\)/);
+  assert.match(worker, /OPENFISH_SHARED_AUTH_ENABLED === "true"/);
+  assert.match(worker, /OPENFISH_PREVIEW_RELAY/);
   assert.doesNotMatch(worker, /x-openfish-internal-vault-key/);
   assert.match(authVault, /options.getSession \? await options.getSession\(request\)/);
   assert.match(authVault, /if \(!validSecret\(env.OPENFISH_BOOTSTRAP_SECRET\)\)/);

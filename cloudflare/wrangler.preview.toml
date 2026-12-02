@@ -25,3 +25,4 @@ script_name = "openfish-ai-browser-relay"
 
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+OPENFISH_SHARED_AUTH_ENABLED = "false"
