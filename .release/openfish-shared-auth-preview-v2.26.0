@@ -5,3 +5,4 @@ Retry staged preview after server-side Vault forwarding fix and regression-test 
 Retry after correcting pre-deploy legacy Worker Vault presence check.
 Retry with source-specific, non-secret legacy auth diagnostics.
 Retry with explicit safe reason codes from both legacy Relay namespaces.
+Refresh legacy Worker versions after writing migration secret before identity preflight.
