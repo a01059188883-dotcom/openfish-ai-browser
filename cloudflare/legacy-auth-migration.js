@@ -106,11 +106,20 @@ export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, sour
   if (typeof fingerprint !== "string" || actualFingerprint !== fingerprint) throw new TypeError("Legacy identity fingerprint mismatch.");
   return ctx.storage.transaction(async tx => {
     const marker = await tx.get("migration:legacy-identity:v1");
+    const existing = await tx.get("auth:user");
     if (marker) {
       if (marker.fingerprint !== fingerprint) return { status: "migration_conflict", imported: false };
+      // A deployment must never silently accept a marker without its owner
+      // record. Restore only from the exact same fingerprinted legacy verifier;
+      // never replace a different existing administrator.
+      if (!existing) {
+        await tx.put("auth:user", normalized);
+        return { status: "restored_matching_legacy", imported: true, restored: true, source: marker.source };
+      }
+      const existingFingerprint = await legacyIdentityFingerprint(existing);
+      if (existingFingerprint !== fingerprint) return { status: "existing_admin_conflict", imported: false };
       return { status: "already_imported", imported: false, source: marker.source };
     }
-    const existing = await tx.get("auth:user");
     if (existing) {
       const existingFingerprint = await legacyIdentityFingerprint(existing);
       if (existingFingerprint !== fingerprint) return { status: "existing_admin_conflict", imported: false };
