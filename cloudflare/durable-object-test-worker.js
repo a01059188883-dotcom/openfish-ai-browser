@@ -68,6 +68,12 @@ export default {
       }));
       return new Response(response.body, { status: response.status, headers: response.headers });
     }
+    if (url.pathname === "/password" && request.method === "POST") {
+      const body = await request.text();
+      return authStub(env).fetch(new Request("https://auth.test/auth/password", {
+        method: "PUT", headers: { cookie: request.headers.get("cookie") || "", "content-type": "application/json" }, body
+      }));
+    }
     if (url.pathname === "/validate" && request.method === "POST") {
       return authStub(env).fetch(new Request("https://auth.test/auth/validate", {
         method: "POST", headers: { cookie: request.headers.get("cookie") || "" }
