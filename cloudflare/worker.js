@@ -41,6 +41,7 @@ function relayStub(env) {
   return env.OPENFISH_RELAY.get(env.OPENFISH_RELAY.idFromName("primary"));
 }
 function authStub(env) {
+  if (env.OPENFISH_SHARED_AUTH_ENABLED !== "true") return relayStub(env);
   const binding = env.OPENFISH_AUTH || env.OPENFISH_RELAY;
   return binding.get(binding.idFromName("shared-auth"));
 }
@@ -78,12 +79,24 @@ export default {
       // The migration trigger does not accept client-supplied records or secrets.
       // The Worker reads its own legacy DO and authorizes the import with a server secret.
       if (typeof env.OPENFISH_MIGRATION_SECRET !== "string" || env.OPENFISH_MIGRATION_SECRET.length < 32) return json({ error: "Server-side migration authorization is not configured." }, 503);
-      const legacyResponse = await relayStub(env).fetch(new Request("https://relay.internal/_internal/migration-export", { method: "POST", headers: { "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET } }));
-      if (!legacyResponse.ok) return json({ error: "Legacy Relay export failed.", status: legacyResponse.status }, 502);
-      const legacy = await legacyResponse.json();
-      const source = env.OPENFISH_MIGRATION_SOURCE;
+      if (env.OPENFISH_SHARED_AUTH_ENABLED !== "true") return json({ error: "Shared Auth DO is not enabled in this environment." }, 503);
       const headers = { "content-type": "application/json", "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET };
-      return authStub(env).fetch(new Request("https://auth.internal/auth/migrate-import", { method: "POST", headers, body: JSON.stringify({ source, legacy }) }));
+      const sources = env.OPENFISH_MIGRATION_SOURCE === "preview"
+        ? [{ source: "production", binding: env.OPENFISH_PRODUCTION_RELAY }, { source: "preview", binding: env.OPENFISH_RELAY }]
+        : [{ source: "production", binding: env.OPENFISH_RELAY }];
+      const results = [];
+      for (const item of sources) {
+        if (!item.binding) return json({ error: "A required legacy Relay binding is missing.", source: item.source }, 503);
+        const legacyStub = item.binding.get(item.binding.idFromName("primary"));
+        const legacyResponse = await legacyStub.fetch(new Request("https://relay.internal/_internal/migration-export", { method: "POST", headers: { "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET } }));
+        if (!legacyResponse.ok) return json({ error: "Legacy Relay export failed.", source: item.source, status: legacyResponse.status }, 502);
+        const legacy = await legacyResponse.json();
+        const imported = await authStub(env).fetch(new Request("https://auth.internal/auth/migrate-import", { method: "POST", headers, body: JSON.stringify({ source: item.source, legacy }) }));
+        const result = await imported.json().catch(() => ({}));
+        if (!imported.ok) return json({ error: result.error || "Legacy import failed.", source: item.source, status: imported.status }, imported.status);
+        results.push(result);
+      }
+      return json({ ok: true, migrations: results });
     }
     if (url.pathname.startsWith("/api/auth/")) {
       const publicAuthPaths = new Set(["/api/auth/bootstrap", "/api/auth/bootstrap-status", "/api/auth/recover", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/vault", "/api/auth/vault/backup", "/api/auth/password"]);
