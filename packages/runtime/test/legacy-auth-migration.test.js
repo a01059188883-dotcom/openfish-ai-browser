@@ -54,6 +54,8 @@ test("different usernames or credential records always stop automatic migration"
 test("malformed legacy records are rejected rather than treated as empty", async () => {
   const result = await planLegacyIdentityMigration({ ...base, salt: "bad" }, null);
   assert.deepEqual(result, { status: "invalid_legacy_record", automaticMigrationAllowed: false });
+  const unsupportedIterations = await planLegacyIdentityMigration({ ...base, iterations: 100001 }, null);
+  assert.deepEqual(unsupportedIterations, { status: "invalid_legacy_record", automaticMigrationAllowed: false });
   await assert.rejects(() => legacyIdentityFingerprint({ ...base, passwordHash: "bad" }), /Invalid legacy administrator record/);
 });
 
