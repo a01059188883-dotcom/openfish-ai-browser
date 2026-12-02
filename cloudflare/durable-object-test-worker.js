@@ -11,7 +11,7 @@ function authStub(env, name = "global") { return env.OPENFISH_AUTH.getByName(nam
 class TestRelay extends OpenFishRelay {
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/_test/seed-legacy" && request.method === "POST" && this.testMode) {
+    if (url.pathname === "/_test/seed-legacy" && request.method === "POST" && this.env.OPENFISH_TEST_MODE === "1") {
       const body = await request.json();
       if (!body.admin || typeof body.admin !== "object") return json({ error: "admin required" }, 400);
       await this.ctx.storage.put("auth:user", body.admin);
@@ -26,7 +26,7 @@ export class TestAuth extends OpenFishAuth {
   constructor(ctx, env) { super(ctx, env); this.testMode = env.OPENFISH_TEST_MODE === "1"; }
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/_test/seed-admin" && request.method === "POST" && this.env.OPENFISH_TEST_MODE === "1") {
+    if (url.pathname === "/_test/seed-admin" && request.method === "POST" && this.testMode) {
       const body = await request.json();
       await this.ctx.storage.put("auth:user", body.admin);
       return json({ ok: true });
