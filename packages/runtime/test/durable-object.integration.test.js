@@ -121,15 +121,18 @@ test("real Durable Objects refuse conflicting legacy administrators without impo
   assert.equal((await migrate.json()).status, "identity_conflict");
 });
 
-test("real Durable Objects do not overwrite an existing shared administrator", async () => {
-  const anotherAdmin = await legacyAdmin("another-owner");
-  await seed("existing", "production", anotherAdmin);
-  await seed("existing", "preview", anotherAdmin);
-  const migration = await post("/migrate?scope=existing", {});
+test("real Durable Objects never overwrite a pre-existing Auth administrator", async () => {
+  const existingAdmin = await legacyAdmin("current-shared-owner");
+  const legacyAdminRecord = await legacyAdmin("legacy-owner");
+  const seeded = await post("/seed-shared?auth=preexisting", { admin: existingAdmin });
+  assert.equal(seeded.status, 200);
+  await seed("existing", "production", legacyAdminRecord);
+  await seed("existing", "preview", legacyAdminRecord);
+  const migration = await post("/migrate?scope=existing&auth=preexisting", {});
   assert.equal(migration.status, 409);
-  assert.equal((await migration.json()).migration.status, "migration_conflict");
-  const oldOwnerLogin = await post("/login", { username: "shared-owner", password: "replacement-password-for-real-durable-object-integration" });
-  assert.equal(oldOwnerLogin.status, 200);
-  const otherOwnerLogin = await post("/login", { username: "another-owner", password });
-  assert.equal(otherOwnerLogin.status, 401);
+  assert.equal((await migration.json()).migration.status, "existing_admin_conflict");
+  const preservedLogin = await post("/login?auth=preexisting", { username: "current-shared-owner", password });
+  assert.equal(preservedLogin.status, 200);
+  const legacyLogin = await post("/login?auth=preexisting", { username: "legacy-owner", password });
+  assert.equal(legacyLogin.status, 401);
 });
