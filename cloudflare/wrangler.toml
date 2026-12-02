@@ -21,3 +21,12 @@ new_sqlite_classes = ["OpenFishRelay"]
 
 [vars]
 OPENFISH_RELAY_PROTOCOL = "openfish-relay/1"
+
+
+[[durable_objects.bindings]]
+name = "OPENFISH_AUTH"
+class_name = "OpenFishAuth"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["OpenFishAuth"]
