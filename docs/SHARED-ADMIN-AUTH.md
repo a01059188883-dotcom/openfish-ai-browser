@@ -164,7 +164,7 @@ The migration code is now integrated into this feature branch and is intentional
 
 ### Staged preview deployment
 
-The repository now includes `.github/workflows/deploy-shared-auth-preview.yml` and a separate `wrangler.preview.shared-auth.toml` cutover config. Running the workflow (or merging the dedicated release marker to main) performs this order:
+The repository now includes `.github/workflows/deploy-shared-auth-preview.yml` and a separate `wrangler.preview.shared-auth.toml` cutover config. Before deploying, the workflow checks the existing production and preview Vaults, pins both known Relay namespace IDs and the currently deployed Worker versions, and verifies those namespace IDs remain unchanged after deployment. If any staged step fails, it attempts to restore both prior Worker versions. Running the workflow (or merging the dedicated release marker to main) performs this order:
 
 1. Verify the current production administrator and Vault key before any deployment.
 2. Deploy the production-owned Auth class while production shared-auth routing remains disabled.
