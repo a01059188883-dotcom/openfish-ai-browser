@@ -1,5 +1,5 @@
 import mobileAdminHtml from "./mobile-admin.html";
-import { handleAuthVaultRoute } from "./auth-vault.js";
+import { handleAuthVaultRoute, readLegacyMigration } from "./auth-vault.js";
 import { acquire, connect } from "@cloudflare/playwright";
 
 const VERSION = "2.26.0";
@@ -382,7 +382,8 @@ export class OpenFishRelay {
       const supplied = request.headers.get("x-openfish-internal-migration-secret") || "";
       const expected = this.env.OPENFISH_MIGRATION_SECRET || "";
       if (expected.length < 32 || !constantTimeEqual(supplied, expected)) return json({ error: "Migration authorization required." }, 401);
-      return json({ admin: await this.ctx.storage.get("auth:user") || null, vault: await this.ctx.storage.get("vault:encrypted") || null });
+      try { return json(await readLegacyMigration(this.ctx, this.env)); }
+      catch { return json({ error: "Legacy vault could not be decrypted; no data was exported." }, 503); }
     }
     if (url.pathname !== "/proxy" || request.method !== "POST") return new Response("Not found", { status: 404 });
     const agents = this.ctx.getWebSockets().filter(socket => (socket.deserializeAttachment() || {}).role === "agent");
