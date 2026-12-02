@@ -336,7 +336,7 @@ export default {
 };
 
 export class OpenFishAuth {
-  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  constructor(ctx, _env) { this.ctx = ctx; }
   async fetch(request) {
     const path = new URL(request.url).pathname;
     const allowed = new Set(["/auth/bootstrap", "/auth/recover", "/auth/login", "/auth/logout", "/auth/me", "/auth/validate", "/auth/password"]);
@@ -356,7 +356,7 @@ export class OpenFishAuth {
       });
     }
     if (!allowed.has(path)) return json({ error: "Not found." }, 404);
-    return handleAuthVaultRoute(request, this.ctx, this.env);
+    return handleAuthVaultRoute(request, this.ctx, {});
   }
 }
 
