@@ -128,7 +128,7 @@ test("Cloudflare auth diagnostics classify secret state without exposing secret 
   assert.ok(worker.includes("handleAuthVaultRoute(request, this.ctx, this.env"));
   assert.ok(worker.includes('new Headers()'));
   assert.ok(worker.includes('"cookie", "origin", "content-type", "cf-connecting-ip"'));
-  assert.ok(!worker.includes('request.headers.get("x-openfish-internal-bootstrap-secret")'));
+  assert.ok(worker.includes('headers.set("x-openfish-internal-bootstrap-secret", env.OPENFISH_BOOTSTRAP_SECRET)'));
   assert.ok(!worker.includes('request.headers.get("x-openfish-internal-vault-key")'));
 });
 
