@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           preview="https://openfish-browser-preview.a01059188883.workers.dev"
           curl --retry 5 --retry-delay 2 -fsS "$preview/api/auth/bootstrap-status" -o /tmp/openfish-preview-legacy-status.json
-          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-legacy-status.json","utf8")); if(s.workerVaultBindingPresent!==true || s.vaultKeyConfigured!==true){console.error("Preview Vault is not healthy; refusing to deploy.");process.exit(1)} fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_PRESENT="+String(s.vaultDataPresent===true)+"\\n"); console.log("Preview-local Vault binding and key are valid; existing data presence recorded.");'
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-legacy-status.json","utf8")); if(s.workerVaultBindingPresent!==true || s.vaultKeyConfigured!==true){console.error("Preview Vault is not healthy; refusing to deploy.");process.exit(1)} fs.appendFileSync(process.env.GITHUB_ENV,"PREVIEW_VAULT_DATA_PRESENT="+String(s.vaultDataPresent===true)+"\n"); console.log("Preview-local Vault binding and key are valid; existing data presence recorded.");'
 
       - name: Record and pin existing Relay namespaces and rollback versions
         env:
