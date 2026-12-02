@@ -128,7 +128,7 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("/tmp/openfish-migration-preflight.json","utf8")); const allowed=["matching_legacy_identity","single_legacy_identity"]; if(!p.automaticMigrationAllowed || !allowed.includes(p.status)){console.error("Legacy identity reconciliation blocked: "+JSON.stringify(p));process.exit(1)} console.log("Identity preflight passed: "+p.status+", source="+p.source);'
 
           curl --retry 5 --retry-delay 2 -sS -X POST -H "Origin: $production" "$production/api/auth/migrate-legacy" -o /tmp/openfish-migration-result.json
-          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("/tmp/openfish-migration-result.json","utf8")); const s=r.migration?.status; if(!["imported","already_imported","already_present_matching"].includes(s)){console.error("Auth import did not complete safely: "+JSON.stringify(r));process.exit(1)} console.log("Shared Auth import result: "+s+"; legacy records remain intact.");'
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("/tmp/openfish-migration-result.json","utf8")); const s=r.migration?.status; if(!["imported","already_imported","already_present_matching","restored_matching_legacy"].includes(s)){console.error("Auth import did not complete safely: "+JSON.stringify(r));process.exit(1)} console.log("Shared Auth import result: "+s+"; legacy records remain intact.");'
 
           npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.preview.shared-auth.toml
 
