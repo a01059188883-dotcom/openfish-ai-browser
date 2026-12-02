@@ -162,7 +162,7 @@ function publicVault(secrets) {
 }
 
 export async function validateCloudSession(ctx, request) {
-  const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
+  const found = await sessionRecord(ctx, request);
   return found ? { ok: true, username: found.record.username } : { ok: false };
 }
 
@@ -390,7 +390,7 @@ export async function handleAuthVaultRoute(request, ctx, env, options = {}) {
   }
 
   if (path === "/auth/credentials" && request.method === "POST") {
-    const found = await sessionRecord(ctx, request);
+    const found = options.getSession ? await options.getSession(request) : await sessionRecord(ctx, request);
     if (!found || found.record.role !== "owner") return json({ error: "Unauthorized." }, 401);
     const secrets = await readVault(ctx, env);
     return json({ ok: true, secrets });
