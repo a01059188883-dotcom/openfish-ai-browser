@@ -22,3 +22,19 @@ test("preview configuration does not introduce a migration for the existing Rela
   assert.doesNotMatch(preview, /\[\[migrations\]\]/);
   assert.doesNotMatch(preview, /new_sqlite_classes\s*=.*OpenFishRelay/);
 });
+
+
+test("shared Auth owns identity while Relay keeps each environment vault local", async () => {
+  const production = await readFile(productionPath, "utf8");
+  const preview = await readFile(previewPath, "utf8");
+  const worker = await readFile(new URL("../../../cloudflare/worker.js", import.meta.url), "utf8");
+  const authVault = await readFile(new URL("../../../cloudflare/auth-vault.js", import.meta.url), "utf8");
+  assert.match(production, /tag = "v2"\\s+new_sqlite_classes = \\["OpenFishAuth"\\]/);
+  assert.match(preview, /name = "OPENFISH_AUTH"\\s+class_name = "OpenFishAuth"\\s+script_name = "openfish-ai-browser-relay"/);
+  assert.match(worker, /export class OpenFishAuth/);
+  assert.match(worker, /Shared administrator authentication is unavailable; refusing local fallback/);
+  assert.match(worker, /getByName\\("global"\\)/);
+  assert.doesNotMatch(worker, /x-openfish-internal-vault-key/);
+  assert.match(authVault, /options.getSession \\? await options.getSession\\(request\\)/);
+  assert.match(authVault, /if \\(!validSecret\\(env.OPENFISH_BOOTSTRAP_SECRET\\)\\)/);
+});
