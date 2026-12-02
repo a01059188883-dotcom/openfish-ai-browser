@@ -22,7 +22,7 @@ Use one administrator username, password, and session store for the preview and 
 1. Add a dedicated `OpenFishAuth` Durable Object class, owned by the production Worker.
 2. Create exactly one `OPENFISH_AUTH` namespace for that class.
 3. Bind the production Worker to that namespace as a local DO binding.
-4. Bind the preview Worker to the same namespace through a cross-script Durable Object binding (the production script as owner), while leaving its `OPENFISH_RELAY` binding untouched.
+4. Bind the preview Worker to the same namespace through a cross-script Durable Object binding (the production script as owner), while leaving its `OPENFISH_RELAY` binding untouched. Cloudflare Wrangler supports this with `script_name = "openfish-ai-browser-relay"` on the preview `OPENFISH_AUTH` binding; the production binding omits `script_name` because the class is local.
 5. Route administrator identity operations to `OpenFishAuth`: bootstrap, login, logout, current-session lookup, session validation, password change, recovery, login throttling, recovery throttling, and identity audit records.
 6. Keep environment-specific Vault operations in each environment's existing `OpenFishRelay` storage: vault read/write, encrypted backup/restore, credentials retrieval, and Relay-token verification.
 7. Make each environment's Worker authenticate a shared session through `OPENFISH_AUTH`, then invoke its own Relay DO for Vault operations. Never send Vault encryption keys or Vault contents to the shared Auth DO.
@@ -78,6 +78,22 @@ If the two legacy records cannot be safely inspected or proven equivalent, keep 
 6. Cut over production only after preview passes.
 7. Verify both public endpoints and confirm the two Relay namespace IDs remain unchanged.
 8. Keep rollback possible by retaining legacy records and the previous Worker deployments until acceptance.
+
+## Verified Cloudflare binding details (read-only inspection, 2026-12-02)
+
+- The production Worker currently has `OPENFISH_RELAY` bound to namespace `b05a70b4b3964ad2afc8bc53c0732064`; the preview Worker remains bound to `3681e7b266184005b9cb5114db0704b4`. These live bindings are still separate.
+- Both live Workers currently list `OPENFISH_BOOTSTRAP_SECRET`, `OPENFISH_VAULT_KEY`, and `OPENFISH_RELAY_TOKEN` as secret bindings. The production Worker also lists `OPENFISH_ADMIN_RECOVERY_SECRET`; the preview Worker does not. This inspection reveals binding names only, not secret values or whether their contents are valid.
+- A preview Wrangler binding for the shared Auth DO must point to the production owner script, for example:
+
+```toml
+[[durable_objects.bindings]]
+name = "OPENFISH_AUTH"
+class_name = "OpenFishAuth"
+script_name = "openfish-ai-browser-relay"
+```
+
+- The production Wrangler configuration must declare the class locally and add its own new-class migration. Do not add or alter the existing `OPENFISH_RELAY` migration or namespace.
+- Cloudflare documents `script_name` as the external Worker owner for a Durable Object class binding. This supports the planned topology, but does not itself create the class or namespace.
 
 ## Current blockers / not yet done
 
