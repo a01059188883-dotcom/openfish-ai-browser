@@ -104,13 +104,16 @@ async function readVault(ctx, env) {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64url(stored.iv) }, key, fromBase64url(stored.data));
   return JSON.parse(new TextDecoder().decode(plain));
 }
-async function writeVault(ctx, env, secrets) {
+async function encryptedVaultRecord(env, secrets) {
   const key = await vaultKey(env);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const plain = encoder.encode(JSON.stringify(secrets));
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
-  await ctx.storage.put("vault:encrypted", { iv: base64url(iv), data: base64url(new Uint8Array(encrypted)), updatedAt: Date.now() });
+  return { iv: base64url(iv), data: base64url(new Uint8Array(encrypted)), updatedAt: Date.now() };
+}
+async function writeVault(ctx, env, secrets) {
+  await ctx.storage.put("vault:encrypted", await encryptedVaultRecord(env, secrets));
 }
 
 async function backupKey(passphrase, salt) {
@@ -260,7 +263,7 @@ export async function handleAuthVaultRoute(request, ctx, env) {
       let administrator = existingAdmin ? "preserved-existing" : "not-present";
       let vaultResult = existingVault ? "preserved-existing" : "not-present";
       if (!existingAdmin && user) { await tx.put("auth:user", user); administrator = "imported"; }
-      if (!existingVault && vaultSecrets) { await writeVault(ctx, env, vaultSecrets); vaultResult = "imported-and-reencrypted"; }
+      if (!existingVault && vaultSecrets) { await tx.put("vault:encrypted", await encryptedVaultRecord(env, vaultSecrets)); vaultResult = "imported-and-reencrypted"; }
       await tx.put(marker, { source, at: new Date().toISOString(), administrator, vault: vaultResult });
       return { repeated: false, administrator, vault: vaultResult };
     });
