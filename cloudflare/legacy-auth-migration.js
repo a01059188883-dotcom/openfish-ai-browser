@@ -104,7 +104,7 @@ export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, sour
   if (!normalized) throw new TypeError("Invalid legacy administrator record.");
   const actualFingerprint = await legacyIdentityFingerprint(normalized);
   if (typeof fingerprint !== "string" || actualFingerprint !== fingerprint) throw new TypeError("Legacy identity fingerprint mismatch.");
-  return ctx.storage.transaction(async tx => {
+  const migrationResult = await ctx.storage.transaction(async tx => {
     const marker = await tx.get("migration:legacy-identity:v1");
     const existing = await tx.get("auth:user");
     if (marker) {
@@ -130,4 +130,12 @@ export async function importLegacyIdentityRecord(ctx, { admin, fingerprint, sour
     await tx.put("migration:legacy-identity:v1", { fingerprint, source, status: "imported", at: new Date().toISOString() });
     return { status: "imported", imported: true, username: normalized.username };
   });
+  // Verify the durable write through the DO storage API after the transaction
+  // has committed. Never report a successful import if the owner record is absent.
+  const storedAdmin = await ctx.storage.get("auth:user");
+  const storedMarker = await ctx.storage.get("migration:legacy-identity:v1");
+  if (!storedAdmin || !storedMarker || storedMarker.fingerprint !== fingerprint) {
+    return { status: "storage_integrity_failed", imported: false, adminRecordPresent: Boolean(storedAdmin), migrationMarkerPresent: Boolean(storedMarker) };
+  }
+  return { ...migrationResult, adminRecordPresent: true, migrationMarkerPresent: true };
 }
