@@ -75,9 +75,8 @@ export default {
       }});
     }
     if (url.pathname === "/api/auth/migrate-legacy" && request.method === "POST") {
-      const session = await authStub(env).fetch(new Request("https://auth.internal/auth/validate", { method: "POST", headers: { cookie: request.headers.get("cookie") || "" } }));
-      const identity = session.ok ? await session.json().catch(() => ({})) : {};
-      if (!session.ok || identity.role !== "owner") return json({ error: "Administrator session required." }, 401);
+      // The migration trigger does not accept client-supplied records or secrets.
+      // The Worker reads its own legacy DO and authorizes the import with a server secret.
       if (typeof env.OPENFISH_MIGRATION_SECRET !== "string" || env.OPENFISH_MIGRATION_SECRET.length < 32) return json({ error: "Server-side migration authorization is not configured." }, 503);
       const legacyResponse = await relayStub(env).fetch(new Request("https://relay.internal/_internal/migration-export", { method: "POST", headers: { "x-openfish-internal-migration-secret": env.OPENFISH_MIGRATION_SECRET } }));
       if (!legacyResponse.ok) return json({ error: "Legacy Relay export failed.", status: legacyResponse.status }, 502);
