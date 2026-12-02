@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { legacyIdentityFingerprint, planLegacyIdentityMigration } from "../../../cloudflare/legacy-auth-migration.js";
+import { importLegacyIdentityRecord, legacyIdentityFingerprint, planLegacyIdentityMigration } from "../../../cloudflare/legacy-auth-migration.js";
 
 const base = {
   username: "Kuaitaoms",
