@@ -61,12 +61,12 @@ test("staged preview deployment keeps production legacy routing and rolls previe
   assert.match(deploy, /api\/auth\/migration-preflight/);
   assert.match(deploy, /api\/auth\/migrate-legacy/);
   assert.match(deploy, /wrangler\.preview\.shared-auth\.toml/);
-  assert.match(deploy, /Roll back both Worker deployments if staged rollout fails/);
+  assert.match(deploy, /Restore preview legacy routing if staged rollout fails/);
   assert.match(deploy, /if: failure\(\)/);
   assert.match(deploy, /OPENFISH_MIGRATION_SECRET/);
   assert.match(deploy, /b05a70b4b3964ad2afc8bc53c0732064/);
   assert.match(deploy, /3681e7b266184005b9cb5114db0704b4/);
   assert.match(deploy, /PREVIEW_VAULT_DATA_PRESENT/);
-  assert.match(deploy, /deployments\?force=true/);
+  assert.match(deploy, /wrangler\.preview\.toml/);
   assert.match(previewLegacy, /OPENFISH_SHARED_AUTH_ENABLED = "false"/);
 });
