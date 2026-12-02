@@ -138,6 +138,39 @@ jobs:
           curl --retry 5 --retry-delay 2 -fsS "$preview/api/auth/me" -o /tmp/openfish-preview-me.json
           node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-me.json","utf8")); if(s.authenticated!==false) { console.error("Unexpected preview anonymous session state."); process.exit(1); } console.log("Preview Auth endpoint is responding; anonymous session correctly unauthenticated.");'
 
+      - name: Verify idempotency and environment isolation, then remove migration secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          production="https://openfish-ai-browser-relay.a01059188883.workers.dev"
+          preview="https://openfish-browser-preview.a01059188883.workers.dev"
+
+          # A repeated import must be idempotent and must never replace the owner record.
+          curl --retry 3 --retry-delay 1 -sS -X POST -H "Origin: $production" "$production/api/auth/migrate-legacy" -o /tmp/openfish-migration-repeat.json
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("/tmp/openfish-migration-repeat.json","utf8")); const s=r.migration?.status; if(!["already_imported","already_present_matching"].includes(s)){console.error("Repeat migration was not idempotent: "+JSON.stringify({status:s}));process.exit(1)} console.log("Repeated migration is idempotent; existing shared administrator was not overwritten.");'
+
+          curl --retry 3 --retry-delay 1 -fsS "$production/api/auth/bootstrap-status" -o /tmp/openfish-production-final-status.json
+          curl --retry 3 --retry-delay 1 -fsS "$preview/api/auth/bootstrap-status" -o /tmp/openfish-preview-final-status.json
+          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("/tmp/openfish-production-final-status.json","utf8")); const v=JSON.parse(fs.readFileSync("/tmp/openfish-preview-final-status.json","utf8")); if(p.administratorInitialized!==true || p.vaultKeyConfigured!==true || p.vaultDataPresent!==true){console.error("Production legacy administrator/Vault preflight failed.");process.exit(1)} if(v.administratorInitialized!==true || v.workerVaultBindingPresent!==true || v.vaultKeyConfigured!==true || v.vaultDataPresent!==false){console.error("Preview shared administrator/Vault state failed.");process.exit(1)} console.log("Both environments retain their expected administrator and independent Vault state.");'
+
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts"
+          for script in openfish-ai-browser-relay openfish-browser-preview; do
+            curl --retry 3 --retry-delay 1 -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$script/settings" -o "/tmp/$script-final-settings.json"
+          done
+          node --input-type=module -e 'import fs from "node:fs"; const read=n=>JSON.parse(fs.readFileSync("/tmp/"+n+"-final-settings.json","utf8")).result?.bindings||[]; const prod=read("openfish-ai-browser-relay"); const prev=read("openfish-browser-preview"); const val=(a,n)=>a.find(x=>x.name===n)?.text; const prodRelay=prod.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; const prevRelay=prev.find(x=>x.name==="OPENFISH_RELAY")?.namespace_id; if(prodRelay!=="b05a70b4b3964ad2afc8bc53c0732064" || prevRelay!=="3681e7b266184005b9cb5114db0704b4" || val(prod,"OPENFISH_SHARED_AUTH_ENABLED")!=="false" || val(prev,"OPENFISH_SHARED_AUTH_ENABLED")!=="true"){console.error("Production/preview auth isolation or Relay namespace check failed.");process.exit(1)} console.log("Production remains on legacy authentication; preview alone uses shared Auth; both Relay namespaces are unchanged.");'
+
+          # Remove the one-time migration capability after the repeat-import and state checks.
+          npx --yes wrangler@4.168.0 secret delete OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.toml
+          npx --yes wrangler@4.168.0 secret delete OPENFISH_MIGRATION_SECRET --config cloudflare/wrangler.preview.shared-auth.toml
+
+          # Confirm the migration-only endpoint is disabled while normal status/login routes remain online.
+          code="$(curl --retry 3 --retry-delay 1 -sS -o /tmp/openfish-migration-disabled.json -w '%{http_code}' -X POST -H "Origin: $production" "$production/api/auth/migration-preflight")"
+          test "$code" = "503"
+          curl --retry 3 --retry-delay 1 -fsS "$preview/api/auth/bootstrap-status" -o /tmp/openfish-preview-after-cleanup.json
+          node --input-type=module -e 'import fs from "node:fs"; const s=JSON.parse(fs.readFileSync("/tmp/openfish-preview-after-cleanup.json","utf8")); if(s.administratorInitialized!==true || s.vaultDataPresent!==false){console.error("Preview state changed during migration-secret cleanup.");process.exit(1)} console.log("One-time migration authorization is disabled; preview shared administrator and local Vault state remain intact.");'
+
       - name: Restore preview legacy routing if staged rollout fails
         if: failure()
         run: npx --yes wrangler@4.168.0 deploy --config cloudflare/wrangler.preview.toml
