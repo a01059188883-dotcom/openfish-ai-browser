@@ -19,7 +19,7 @@ export function normalizeLegacyIdentityRecord(record) {
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username) ||
       !salt || salt.length !== 16 ||
       !passwordHash || passwordHash.length !== 32 ||
-      !Number.isInteger(iterations) || iterations < 100000 || iterations > 1000000 ||
+      !Number.isInteger(iterations) || iterations < 1 || iterations > 100000 ||
       (record.role && record.role !== "owner")) return null;
   return {
     username,
