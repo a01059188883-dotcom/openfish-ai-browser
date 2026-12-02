@@ -122,8 +122,9 @@ test("real Durable Objects refuse conflicting legacy administrators without impo
 });
 
 test("real Durable Objects do not overwrite an existing shared administrator", async () => {
-  await seed("existing", "production", await legacyAdmin("another-owner"));
-  await seed("existing", "preview", await legacyAdmin("another-owner"));
+  const anotherAdmin = await legacyAdmin("another-owner");
+  await seed("existing", "production", anotherAdmin);
+  await seed("existing", "preview", anotherAdmin);
   const migration = await post("/migrate?scope=existing", {});
   assert.equal(migration.status, 409);
   assert.equal((await migration.json()).migration.status, "migration_conflict");
