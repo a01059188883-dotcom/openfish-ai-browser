@@ -414,6 +414,7 @@ export class OpenFishAuth {
         bootstrapSecretState: valid(bootstrap) ? "valid" : "missing",
         recoverySecretConfigured: valid(recovery),
         administratorInitialized: Boolean(await this.ctx.storage.get("auth:user")),
+        migrationMarkerPresent: Boolean(await this.ctx.storage.get("migration:legacy-identity:v1")),
         checkedAt: new Date().toISOString()
       });
     }
