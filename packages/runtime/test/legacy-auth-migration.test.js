@@ -44,7 +44,7 @@ test("matching records are idempotently recognizable", async () => {
 
 test("different usernames or credential records always stop automatic migration", async () => {
   const differentUser = await planLegacyIdentityMigration(base, { ...base, username: "another-admin" });
-  const differentPassword = await planLegacyIdentityMigration(base, { ...base, passwordHash: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYx" });
+  const differentPassword = await planLegacyIdentityMigration(base, { ...base, passwordHash: "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIz" });
   assert.equal(differentUser.status, "identity_conflict");
   assert.equal(differentUser.automaticMigrationAllowed, false);
   assert.equal(differentPassword.status, "identity_conflict");
