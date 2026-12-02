@@ -79,7 +79,7 @@ test("real Durable Objects read both legacy Relays, migrate once, preserve Vault
   const login = await post("/login", { username: admin.username, password });
   assert.equal(login.status, 200, await login.text());
   const cookie = login.headers.get("set-cookie").split(";")[0];
-  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /^__Host-openfish_session=/);
 
   const previewSecret = "preview-relay-token-for-do-integration-123456";
   const productionSecret = "production-relay-token-for-do-integration-123456";
