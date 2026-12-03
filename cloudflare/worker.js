@@ -59,7 +59,8 @@ export default {
     }
     if (url.pathname === "/lotto-test" || url.pathname === "/lotto-test/" || url.pathname === "/lotto-test.html") {
       if (!env.ASSETS) return new Response("OpenFish assets are not configured.", { status: 503 });
-      return env.ASSETS.fetch(new Request(new URL("/lotto-test.html", request.url), request));
+      // Workers Static Assets uses clean URLs: requesting the .html filename redirects to the extensionless path. Fetch the canonical path to avoid a Worker -> Assets -> Worker redirect loop.
+      return env.ASSETS.fetch(new Request(new URL("/lotto-test", request.url), request));
     }
     if (url.pathname === "/admin" || url.pathname === "/admin/") {
       return new Response(mobileAdminHtml, { headers: {
