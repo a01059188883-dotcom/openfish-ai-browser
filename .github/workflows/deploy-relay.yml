@@ -161,10 +161,27 @@ jobs:
           curl --retry 5 --retry-delay 2 -fsS "$base/sw.js" -o /tmp/openfish-sw.js
           grep -Fq 'openfish-pwa-v2.26.0' /tmp/openfish-sw.js
           curl --retry 5 --retry-delay 2 -fsS "$base/openfish-icon.svg" -o /tmp/openfish-icon.svg
-          curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test" -o /tmp/openfish-lotto-test.html
-          grep -Fq 'Lotto 手机测试中心' /tmp/openfish-lotto-test.html
-          grep -Fq 'lotto-test.js' /tmp/openfish-lotto-test.html
-          curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test.js" -o /tmp/openfish-lotto-test.js
+          # Diagnose the mobile test route explicitly: cap redirects so a loop fails
+          # quickly instead of hanging Safari/curl until its redirect limit is reached.
+          for route in lotto-test lotto-test.html; do
+            curl --retry 3 --retry-delay 2 --location --max-redirs 5 --silent --show-error --fail \
+              --dump-header "/tmp/openfish-${route}.headers" \
+              --output /tmp/openfish-lotto-test.html \
+              --write-out '%{http_code} %{num_redirects} %{content_type}\n' "$base/$route" \
+              > "/tmp/openfish-${route}.result"
+            awk 'NR==1 { if ($1 != "200" || $2 != 0 || $3 !~ /^text\/html/) exit 1 }' "/tmp/openfish-${route}.result"
+            grep -Fq 'Lotto 手机测试中心' /tmp/openfish-lotto-test.html
+            grep -Fq 'lotto-test.js' /tmp/openfish-lotto-test.html
+          done
+          # Confirm the canonical asset is served as UTF-8 JavaScript and contains
+          # the expected target URL; query-string cache busting avoids stale Safari assets.
+          curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test.js?v=2.26.0" \
+            -D /tmp/openfish-lotto-test-js.headers -o /tmp/openfish-lotto-test.js
+          grep -Eiq '^content-type:.*(javascript|ecmascript)' /tmp/openfish-lotto-test-js.headers
           grep -Fq 'https://korea-lotto-3vx.pages.dev/' /tmp/openfish-lotto-test.js
+          if grep -Eq '鐧诲綍鐘舵|鏃犳硶|鍒濆' /tmp/openfish-lotto-test.js; then
+            echo "Lotto test script contains mojibake-like text"
+            exit 1
+          fi
           node -e 'const x=require("/tmp/openfish-openapi.json"); for (const p of ["/api/v1/browser/status","/api/v1/browser/navigate","/api/v1/browser/action"]) if(!x.paths?.[p]) process.exit(1);'
           echo "Production Worker frontend, installable PWA, and browser plugin schema are reachable and match v2.26.0."
