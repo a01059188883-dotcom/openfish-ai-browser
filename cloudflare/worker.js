@@ -1,7 +1,7 @@
 import mobileAdminHtml from "./mobile-admin.html";
 import { handleAuthVaultRoute } from "./auth-vault.js";
 import { importLegacyIdentityRecord, planLegacyIdentityMigration } from "./legacy-auth-migration.js";
-import { acquire, connect } from "@cloudflare/playwright";
+import { acquire, connect, playwright } from "@cloudflare/playwright";
 
 const VERSION = "2.26.0";
 const MAX_BODY_BYTES = 512 * 1024;
@@ -745,11 +745,30 @@ export class OpenFishRelay {
       return jsonResponse({ ok: true, ...result, tabs, activeIndex: tabs.findIndex(tab => tab.active) });
     } catch (error) {
       const detail = String(error?.message || error);
-      const rateLimited = /\b429\b|rate.?limit|too many requests/i.test(detail);
+      const rateLimited = Number(error?.status) === 429 || /\b429\b|rate.?limit|too many requests/i.test(detail);
+      let browserLimits = null;
+      if (rateLimited) {
+        try {
+          const limits = await playwright.limits();
+          browserLimits = {
+            activeSessionCount: Array.isArray(limits?.activeSessions) ? limits.activeSessions.length : null,
+            maxConcurrentSessions: Number.isFinite(limits?.maxConcurrentSessions) ? limits.maxConcurrentSessions : null,
+            allowedBrowserAcquisitions: Number.isFinite(limits?.allowedBrowserAcquisitions) ? limits.allowedBrowserAcquisitions : null,
+            timeUntilNextAllowedBrowserAcquisition: Number.isFinite(limits?.timeUntilNextAllowedBrowserAcquisition) ? limits.timeUntilNextAllowedBrowserAcquisition : null
+          };
+        } catch (diagnosticError) {
+          browserLimits = { diagnosticError: String(diagnosticError?.message || diagnosticError).slice(0, 180) };
+        }
+      }
+      const retryAfter = Number(error?.headers?.get?.("Retry-After") || error?.retryAfter || 0);
+      const retrySeconds = retryAfter > 0 && retryAfter < 3600 ? retryAfter : 60;
       return jsonResponse({
-        error: rateLimited ? "Cloudflare 浏览器服务暂时限流，请等待约 60 秒后重试。" : detail.slice(0, 500),
-        code: rateLimited ? "BROWSER_LIMIT" : "BROWSER_ERROR"
-      }, rateLimited ? 429 : 502, rateLimited ? { "retry-after": "60" } : {});
+        error: rateLimited ? "Cloudflare Browser Run 返回 429 限流。" : detail.slice(0, 500),
+        code: rateLimited ? "BROWSER_LIMIT" : "BROWSER_ERROR",
+        upstreamStatus: Number.isInteger(error?.status) ? error.status : null,
+        retryAfterSeconds: retrySeconds,
+        browserLimits
+      }, rateLimited ? 429 : 502, rateLimited ? { "retry-after": String(retrySeconds) } : {});
     } finally {
       if (browser) { try { await browser.disconnect(); } catch {} }
     }
