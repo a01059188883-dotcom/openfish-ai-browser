@@ -521,7 +521,7 @@ export class OpenFishRelay {
     const sessionId = request.headers.get("x-openfish-session") || "";
     if (!/^[a-zA-Z0-9_-]{8,80}$/.test(sessionId)) return new Response(JSON.stringify({ error: "A valid X-OpenFish-Session header is required." }), { status: 400, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     const storageKey = key => "cloudBrowser:" + sessionId + ":" + key;
-    const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    const jsonResponse = (data, status = 200, extraHeaders = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders } });
     // Optional self-hosted Playwright engine takes priority when both secrets are configured.
     // Cloudflare Browser Run remains the fallback, preserving existing deployments.
     if (this.env.BROWSER_ENGINE_URL && this.env.BROWSER_ENGINE_TOKEN) {
@@ -574,7 +574,15 @@ export class OpenFishRelay {
       const stored = await this.ctx.storage.get(storageKey("cloudBrowserSessionId"));
       if (stored) {
         try { browser = await connect(this.env.BROWSER, stored); }
-        catch { await this.ctx.storage.delete(storageKey("cloudBrowserSessionId")); }
+        catch (error) {
+          const detail = String(error?.message || error);
+          // Do not discard a possibly live session or create another browser when
+          // the Browser Rendering service is itself rate-limiting connections.
+          if (/\b429\b|rate.?limit|too many requests/i.test(detail)) throw error;
+          // Only a confirmed missing/expired session is safe to replace.
+          if (!/\b404\b|not found|session.*(?:expired|invalid)/i.test(detail)) throw error;
+          await this.ctx.storage.delete(storageKey("cloudBrowserSessionId"));
+        }
       }
       if (!browser) {
         const acquired = await acquire(this.env.BROWSER);
@@ -736,7 +744,12 @@ export class OpenFishRelay {
       const tabs = await Promise.all(browser.contexts().flatMap(context => context.pages()).map(async (tab, index) => ({ index, active: tab === page, title: await tab.title().catch(() => ""), url: tab.url() })));
       return jsonResponse({ ok: true, ...result, tabs, activeIndex: tabs.findIndex(tab => tab.active) });
     } catch (error) {
-      return jsonResponse({ error: String(error?.message || error).slice(0, 500), code: /429|limit|quota/i.test(String(error)) ? "BROWSER_LIMIT" : "BROWSER_ERROR" }, 502);
+      const detail = String(error?.message || error);
+      const rateLimited = /\b429\b|rate.?limit|too many requests/i.test(detail);
+      return jsonResponse({
+        error: rateLimited ? "Cloudflare 浏览器服务暂时限流，请等待约 60 秒后重试。" : detail.slice(0, 500),
+        code: rateLimited ? "BROWSER_LIMIT" : "BROWSER_ERROR"
+      }, rateLimited ? 429 : 502, rateLimited ? { "retry-after": "60" } : {});
     } finally {
       if (browser) { try { await browser.disconnect(); } catch {} }
     }
