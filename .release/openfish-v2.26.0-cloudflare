@@ -12,3 +12,5 @@ Fix Cloudflare Workers PBKDF2 iteration ceiling for administrator passwords and 
 Mobile workspace release: iPhone safe-area top header, wrapped admin/navigation controls, refreshed public workspace stylesheet cache for mobile visibility.
 
 Follow-up mobile alignment: add 6px safe-area header top padding and 4px shell top spacing to improve iPhone visual alignment.
+
+Production Lotto route correction: pass the canonical extensionless /lotto-test path to Workers Static Assets so clean-URL normalization does not redirect back into the Worker route.
