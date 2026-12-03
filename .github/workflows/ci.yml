@@ -27,25 +27,18 @@ jobs:
           failed=0
           check_route() {
             local path="$1"
-            local headers
+            local headers metadata status content_type
             headers="$(mktemp)"
             echo "::group::Production Lotto response: ${path}"
-            if ! curl --silent --show-error --location --max-redirs 10 \
+            if metadata="$(curl --silent --show-error --location --max-redirs 10 \
               --dump-header "$headers" --output /dev/null \
               --write-out 'status=%{http_code}\nfinal_url=%{url_effective}\nredirect_url=%{redirect_url}\nredirect_count=%{num_redirects}\ncontent_type=%{content_type}\n' \
-              "${PRODUCTION_WORKER_BASE}${path}"; then
-              echo "request_error=true"
-              failed=1
-            else
+              "${PRODUCTION_WORKER_BASE}${path}")"; then
+              printf '%s\n' "$metadata"
               echo "redirect_and_response_headers:"
               grep -iE '^(HTTP/|location:|content-type:)' "$headers" || true
-              status="$(awk '/^status=/{print $2}' /dev/null 2>/dev/null || true)"
-              # Read the final response metadata from curl separately for deterministic assertions.
-              metadata="$(curl --silent --show-error --location --max-redirs 10 \
-                --output /dev/null --write-out '%{http_code}|%{content_type}' \
-                "${PRODUCTION_WORKER_BASE}${path}")" || metadata="000|"
-              status="${metadata%%|*}"
-              content_type="${metadata#*|}"
+              status="$(printf '%s\n' "$metadata" | sed -n 's/^status=//p')"
+              content_type="$(printf '%s\n' "$metadata" | sed -n 's/^content_type=//p')"
               if [[ "$status" != "200" ]]; then
                 echo "CHECK FAILED: expected HTTP 200, received $status"
                 failed=1
@@ -54,6 +47,9 @@ jobs:
                 echo "CHECK FAILED: expected text/html, received $content_type"
                 failed=1
               fi
+            else
+              echo "CHECK FAILED: request or redirect handling failed"
+              failed=1
             fi
             rm -f "$headers"
             echo "::endgroup::"
