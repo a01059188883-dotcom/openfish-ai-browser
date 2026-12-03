@@ -23,7 +23,7 @@ function renderSnapshot(data){
  const host=$("viewport");host.replaceChildren();
  if(data.screenshot){const img=document.createElement("img");img.alt="Lotto 云端网页实时截图";img.src="data:image/jpeg;base64,"+data.screenshot;host.append(img)}
  else{host.textContent="当前网页未返回截图"}
- $("refresh").disabled=false;$("runChecks").disabled=false;$("refreshControls").disabled=false;$("copyReport").disabled=false;
+ $("refresh").disabled=false;$("close").disabled=false;$("runChecks").disabled=false;$("refreshControls").disabled=false;$("copyReport").disabled=false;
  renderControls(data.controls||[]);
 }
 function renderControls(items){
@@ -77,7 +77,7 @@ $("openLotto").addEventListener("click",()=>navigate().catch(()=>{}));
 $("refresh").addEventListener("click",()=>view().then(()=>say("页面已刷新。","good")).catch(e=>say(e.message,"bad")));
 $("refreshControls").addEventListener("click",()=>view().catch(e=>say(e.message,"bad")));
 $("runChecks").addEventListener("click",runChecks);
-$("close").addEventListener("click",async()=>{if(!confirm("确认结束当前云端浏览器会话？"))return;try{await api("/api/cloud-browser/close",{});$("pageState").textContent="会话已结束";$("viewport").textContent="云端浏览器会话已关闭";say("云端浏览器会话已结束。","good")}catch(e){say(e.message,"bad")}});
+$("close").addEventListener("click",async()=>{if(!confirm("确认结束当前云端浏览器会话？"))return;try{await api("/api/cloud-browser/close",{});latest=null;$("pageState").textContent="尚未打开";$("pageState").className="pill";$("viewport").textContent="云端浏览器会话已关闭";$("refresh").disabled=true;$("close").disabled=true;$("runChecks").disabled=true;$("refreshControls").disabled=true;$("copyReport").disabled=true;$("controls").textContent="尚未读取";$("checks").textContent="等待打开 Lotto 网站";$("report").textContent="等待测试…";say("云端浏览器会话已结束。","good")}catch(e){say(e.message,"bad")}});
 $("copyReport").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(makeReport());say("测试报告已复制。","good")}catch{say("复制失败，请长按报告文本手动复制。","bad")}});
 checkLogin();
 })();
