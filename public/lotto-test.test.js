@@ -39,3 +39,10 @@ test("Lotto test actions require a user confirmation before clicking a page butt
   assert.match(script, /safeLabel/);
   assert.doesNotMatch(script, /img\.addEventListener\("click"/);
 });
+
+test("Lotto test center enables session close after startup and resets controls after closing", async () => {
+  const script = await read("./lotto-test.js");
+  assert.match(script, /\$\("close"\)\.disabled=false/);
+  assert.match(script, /\$\("close"\)\.disabled=true/);
+  assert.match(script, /latest=null;\$\("pageState"\)\.textContent="尚未打开"/);
+});
