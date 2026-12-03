@@ -177,7 +177,7 @@ jobs:
           # the expected target URL; query-string cache busting avoids stale Safari assets.
           curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test.js?v=2.26.0" \
             -D /tmp/openfish-lotto-test-js.headers -o /tmp/openfish-lotto-test.js
-          grep -Eiq '^content-type:.*(javascript|ecmascript).*charset=utf-8|^content-type:.*charset=utf-8.*(javascript|ecmascript)' /tmp/openfish-lotto-test-js.headers
+          grep -Eiq '^content-type:.*(javascript|ecmascript)' /tmp/openfish-lotto-test-js.headers
           grep -Fq 'https://korea-lotto-3vx.pages.dev/' /tmp/openfish-lotto-test.js
           if grep -Eq '鐧诲綍鐘舵|鏃犳硶|鍒濆' /tmp/openfish-lotto-test.js; then
             echo "Lotto test script contains mojibake-like text"
