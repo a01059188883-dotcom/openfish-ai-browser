@@ -16,3 +16,5 @@ Follow-up mobile alignment: add 6px safe-area header top padding and 4px shell t
 Production Lotto route correction: pass the canonical extensionless /lotto-test path to Workers Static Assets so clean-URL normalization does not redirect back into the Worker route.
 
 Browser Run rate-limit handling: preserve stored sessions on transient connect throttles, return HTTP 429 with Retry-After, and add a visible 60-second retry cooldown in the Lotto test center.
+
+Browser Run quota diagnostics: include upstream status, retry-after, active session count, concurrent-session cap, and allowed acquisition count in authenticated Lotto test errors.
