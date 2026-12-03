@@ -169,7 +169,7 @@ jobs:
               --output /tmp/openfish-lotto-test.html \
               --write-out '%{http_code} %{num_redirects} %{content_type}\n' "$base/$route" \
               > "/tmp/openfish-${route}.result"
-            awk 'NR==1 { if ($1 != "200" || $2 > 5) exit 1 }' "/tmp/openfish-${route}.result"
+            awk 'NR==1 { if ($1 != "200" || $2 != 0 || $3 !~ /^text\/html/) exit 1 }' "/tmp/openfish-${route}.result"
             grep -Fq 'Lotto 手机测试中心' /tmp/openfish-lotto-test.html
             grep -Fq 'lotto-test.js' /tmp/openfish-lotto-test.html
           done
@@ -177,7 +177,7 @@ jobs:
           # the expected target URL; query-string cache busting avoids stale Safari assets.
           curl --retry 5 --retry-delay 2 -fsS "$base/lotto-test.js?v=2.26.0" \
             -D /tmp/openfish-lotto-test-js.headers -o /tmp/openfish-lotto-test.js
-          grep -Eiq '^content-type:.*(javascript|ecmascript)' /tmp/openfish-lotto-test-js.headers
+          grep -Eiq '^content-type:.*(javascript|ecmascript).*charset=utf-8|^content-type:.*charset=utf-8.*(javascript|ecmascript)' /tmp/openfish-lotto-test-js.headers
           grep -Fq 'https://korea-lotto-3vx.pages.dev/' /tmp/openfish-lotto-test.js
           if grep -Eq '鐧诲綍鐘舵|鏃犳硶|鍒濆' /tmp/openfish-lotto-test.js; then
             echo "Lotto test script contains mojibake-like text"
