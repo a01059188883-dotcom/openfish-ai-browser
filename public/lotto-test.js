@@ -10,7 +10,7 @@ const say=(text,kind="")=>{const el=$("message");el.textContent=text;el.classNam
 async function api(path,body){
  const response=await fetch(path,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{"x-openfish-session":session,...(body===undefined?{}:{"content-type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok){if(response.status===401)throw Error("登录状态失效，请先进入管理页面登录。");throw Error(data.error||("HTTP "+response.status))}
+ if(!response.ok){if(response.status===401)throw Error("登录状态失效，请先进入管理页面登录。");if(response.status===429||data.code==="BROWSER_LIMIT")throw Error(data.error||"云端浏览器正在限流，请等待 60 秒后重试。");throw Error(data.error||("HTTP "+response.status))}
  return data;
 }
 async function checkLogin(){
@@ -38,7 +38,7 @@ async function navigate(){
  say("正在启动云端浏览器并打开 Lotto…");
  $("openLotto").disabled=true;
  try{const d=await api("/api/cloud-browser/navigate",{url:LOTTO_URL});renderSnapshot(d);say("Lotto 网站已在云端浏览器打开。","good");}
- catch(e){say(e.message,"bad");$("openLotto").disabled=false;throw e}
+ catch(e){say(e.message,"bad");if(/限流/.test(e.message)){ $("openLotto").disabled=true;setTimeout(()=>{ $("openLotto").disabled=!authenticated;say("可以重新尝试启动云端浏览器。","");},60000);}else $("openLotto").disabled=false;throw e}
 }
 async function view(){const d=await api("/api/cloud-browser/view");renderSnapshot(d);return d}
 async function act(payload){try{say("正在执行浏览器操作…");const d=await api("/api/cloud-browser/action",payload);renderSnapshot(d);say("操作完成。","good");return d}catch(e){say(e.message,"bad");throw e}}
