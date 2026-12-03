@@ -10,7 +10,7 @@ const say=(text,kind="")=>{const el=$("message");el.textContent=text;el.classNam
 async function api(path,body){
  const response=await fetch(path,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{"x-openfish-session":session,...(body===undefined?{}:{"content-type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok){if(response.status===401)throw Error("登录状态失效，请先进入管理页面登录。");if(response.status===429||data.code==="BROWSER_LIMIT")throw Error(data.error||"云端浏览器正在限流，请等待 60 秒后重试。");throw Error(data.error||("HTTP "+response.status))}
+ if(!response.ok){if(response.status===401)throw Error("登录状态失效，请先进入管理页面登录。");if(response.status===429||data.code==="BROWSER_LIMIT"){const q=data.browserLimits||{};const info=q.maxConcurrentSessions==null?"":" 当前活动会话 "+(q.activeSessionCount??"未知")+"/"+q.maxConcurrentSessions+"；可新建额度 "+(q.allowedBrowserAcquisitions??"未知")+"；下一次可创建等待 "+(q.timeUntilNextAllowedBrowserAcquisition??"未知")+" 秒。";throw Error((data.error||"云端浏览器正在限流。")+info+" 建议 "+(data.retryAfterSeconds||60)+" 秒后重试。");}throw Error(data.error||("HTTP "+response.status))}
  return data;
 }
 async function checkLogin(){
