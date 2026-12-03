@@ -19,39 +19,53 @@ jobs:
       - run: npm test
       - name: Build self-hosted Chromium engine image
         run: docker build --pull -f services/browser-engine/Dockerfile -t openfish-browser-engine:ci services/browser-engine
-      - name: Check production Lotto routes without credentials
+      - name: Diagnose production Lotto redirects without credentials
         env:
           PRODUCTION_WORKER_BASE: https://openfish-ai-browser-relay.a01059188883.workers.dev
         run: |
           set -uo pipefail
           failed=0
           check_route() {
-            local path="$1"
-            local headers metadata status content_type
-            headers="$(mktemp)"
+            local path="$1" url="${PRODUCTION_WORKER_BASE}$1" headers metadata status content_type location next hop
+            declare -A seen=()
             echo "::group::Production Lotto response: ${path}"
-            if metadata="$(curl --silent --show-error --location --max-redirs 10 \
-              --dump-header "$headers" --output /dev/null \
-              --write-out 'status=%{http_code}\nfinal_url=%{url_effective}\nredirect_url=%{redirect_url}\nredirect_count=%{num_redirects}\ncontent_type=%{content_type}\n' \
-              "${PRODUCTION_WORKER_BASE}${path}")"; then
-              printf '%s\n' "$metadata"
-              echo "redirect_and_response_headers:"
+            for hop in $(seq 0 10); do
+              if [[ -n "${seen[$url]+x}" ]]; then
+                echo "REDIRECT LOOP: ${url}"
+                failed=1
+                break
+              fi
+              seen["$url"]=1
+              headers="$(mktemp)"
+              metadata="$(curl --silent --show-error --max-time 20 --dump-header "$headers" --output /dev/null --write-out '%{http_code}|%{content_type}' "$url")" || {
+                echo "REQUEST ERROR at hop $hop: $url"
+                cat "$headers" || true
+                rm -f "$headers"
+                failed=1
+                break
+              }
+              status="${metadata%%|*}"
+              content_type="${metadata#*|}"
+              location="$(awk 'BEGIN{IGNORECASE=1} /^Location:/{sub(/^[^:]*:[[:space:]]*/,""); sub(/\r$/,""); value=$0} END{print value}' "$headers")"
+              echo "hop=$hop url=$url status=$status content_type=$content_type"
+              if [[ -n "$location" ]]; then echo "location=$location"; fi
               grep -iE '^(HTTP/|location:|content-type:)' "$headers" || true
-              status="$(printf '%s\n' "$metadata" | sed -n 's/^status=//p')"
-              content_type="$(printf '%s\n' "$metadata" | sed -n 's/^content_type=//p')"
+              rm -f "$headers"
+              if [[ "$status" =~ ^3[0-9][0-9]$ ]] && [[ -n "$location" ]]; then
+                next="$(python3 -c 'import sys; from urllib.parse import urljoin; print(urljoin(sys.argv[1],sys.argv[2]))' "$url" "$location")"
+                url="$next"
+                continue
+              fi
               if [[ "$status" != "200" ]]; then
-                echo "CHECK FAILED: expected HTTP 200, received $status"
+                echo "CHECK FAILED: expected final HTTP 200, received $status"
                 failed=1
               fi
               if [[ "$content_type" != text/html* ]]; then
-                echo "CHECK FAILED: expected text/html, received $content_type"
+                echo "CHECK FAILED: expected final text/html, received $content_type"
                 failed=1
               fi
-            else
-              echo "CHECK FAILED: request or redirect handling failed"
-              failed=1
-            fi
-            rm -f "$headers"
+              break
+            done
             echo "::endgroup::"
           }
           check_route /lotto-test
