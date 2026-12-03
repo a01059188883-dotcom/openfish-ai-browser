@@ -19,6 +19,50 @@ jobs:
       - run: npm test
       - name: Build self-hosted Chromium engine image
         run: docker build --pull -f services/browser-engine/Dockerfile -t openfish-browser-engine:ci services/browser-engine
+      - name: Check production Lotto routes without credentials
+        env:
+          PRODUCTION_WORKER_BASE: https://openfish-ai-browser-relay.a01059188883.workers.dev
+        run: |
+          set -uo pipefail
+          failed=0
+          check_route() {
+            local path="$1"
+            local headers
+            headers="$(mktemp)"
+            echo "::group::Production Lotto response: ${path}"
+            if ! curl --silent --show-error --location --max-redirs 10 \
+              --dump-header "$headers" --output /dev/null \
+              --write-out 'status=%{http_code}\nfinal_url=%{url_effective}\nredirect_url=%{redirect_url}\nredirect_count=%{num_redirects}\ncontent_type=%{content_type}\n' \
+              "${PRODUCTION_WORKER_BASE}${path}"; then
+              echo "request_error=true"
+              failed=1
+            else
+              echo "redirect_and_response_headers:"
+              grep -iE '^(HTTP/|location:|content-type:)' "$headers" || true
+              status="$(awk '/^status=/{print $2}' /dev/null 2>/dev/null || true)"
+              # Read the final response metadata from curl separately for deterministic assertions.
+              metadata="$(curl --silent --show-error --location --max-redirs 10 \
+                --output /dev/null --write-out '%{http_code}|%{content_type}' \
+                "${PRODUCTION_WORKER_BASE}${path}")" || metadata="000|"
+              status="${metadata%%|*}"
+              content_type="${metadata#*|}"
+              if [[ "$status" != "200" ]]; then
+                echo "CHECK FAILED: expected HTTP 200, received $status"
+                failed=1
+              fi
+              if [[ "$content_type" != text/html* ]]; then
+                echo "CHECK FAILED: expected text/html, received $content_type"
+                failed=1
+              fi
+            fi
+            rm -f "$headers"
+            echo "::endgroup::"
+          }
+          check_route /lotto-test
+          check_route /lotto-test/
+          check_route /lotto-test.html
+          exit "$failed"
+
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx --yes wrangler@4.168.0 deploy --dry-run --config cloudflare/wrangler.toml
       - name: Validate preview Worker bundle without deploying
